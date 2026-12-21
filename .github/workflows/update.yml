@@ -11,31 +11,19 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    env:
-      UV_PYTHON: 3.14
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: '3.14'
-      - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
-        with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
       - name: Install toolchain
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
         with:
-          version: 2026.12.7
-      - name: Upgrade dependencies
-        run: uv sync --upgrade
-      - name: Update frontend dependencies
-        run: |
-          mise exec -- pnpm update --recursive
-      - name: Install prek
-        run: uv tool install prek==0.6.1
+          minimum_release_age: 7d
+      - name: Bump the tool pins in mise.toml
+        run: mise upgrade --bump --minimum-release-age 7d
+      - name: Upgrade Python dependencies
+        run: uv lock --upgrade
+      - name: Upgrade frontend dependencies
+        run: pnpm update --recursive --latest
       - name: Run prek update --freeze --cooldown-days 7
         run: prek update --freeze --cooldown-days 7
       - name: Sync biome.json $schema to the biome pre-commit hook rev
@@ -78,10 +66,10 @@ jobs:
           commit-message: 'chore: refresh dependencies and linters'
           title: 'chore: refresh dependencies and linters'
           body: |
-            This PR upgrades dependencies via `uv sync --upgrade`,
-            refreshes `uv.lock`, updates frontend dependencies, updates
-            `prek.toml` by running `prek update --freeze --cooldown-days 7`, and
-            syncs `biome.json`'s `$schema` to the `biomejs/pre-commit` hook rev.
+            Bumps every pin to the newest release at least 7 days old:
+            `mise.toml` tools (`mise upgrade --bump`), `uv.lock`
+            (`uv lock --upgrade`), `pnpm-lock.yaml` (`pnpm update --latest`)
+            and `prek.toml` hook revs (`prek update --freeze`), then syncs `biome.json`'s `$schema` to the `biomejs/pre-commit` hook rev.
           branch: bot/update-deps-and-linters
           author: GitHub Actions <actions@github.com>
           delete-branch: true

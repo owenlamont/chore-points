@@ -39,7 +39,9 @@ Cloudflare dashboard and the owner's 1Password; the repo carries only placeholde
   pywrangler bundles into the Worker.
 - `package.json` / `pnpm-workspace.yaml` / `pnpm-lock.yaml` – pnpm workspace pinning
   wrangler at the root and holding `frontend/`.
-- `mise.toml` – Node and pnpm versions.
+- `mise.toml` – Node, pnpm, uv and prek versions, with a 7-day minimum release age.
+- `.github/workflows/update.yml` – Weekly PR bumping every pin to the newest release
+  past the cooldown; Dependabot does the same for Action SHAs. Never bump pins by hand.
 - `prek.toml`, `ruff.toml`, `ty.toml`, `biome.json`, `frontend/.oxlintrc.json`,
   `.rumdl.toml`, `.ryl.toml`, `typos.toml`, `.complexipy.toml` – Linter configuration.
 
