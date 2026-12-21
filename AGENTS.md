@@ -23,7 +23,6 @@ Cloudflare dashboard and the owner's 1Password; the repo carries only placeholde
   `pnpm --dir frontend test`). Newly added code must keep full branch coverage.
 - Use the uv CLI for Python dependency changes and pnpm for frontend ones. Do not edit
   `pyproject.toml`, `uv.lock`, `package.json` or `pnpm-lock.yaml` by hand.
-- Never commit or push without explicit approval for that specific action.
 - Diagnose bugs before patching; prefer minimal repros and root-cause fixes.
 - Update documentation whenever behaviour or features change.
 
