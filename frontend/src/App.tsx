@@ -1,0 +1,21 @@
+import { useEffect, useState } from "react";
+import { fetchHealth } from "./api";
+
+type ApiState = "checking" | "up" | "down";
+
+export function App() {
+	const [apiState, setApiState] = useState<ApiState>("checking");
+
+	useEffect(() => {
+		fetchHealth()
+			.then(() => setApiState("up"))
+			.catch(() => setApiState("down"));
+	}, []);
+
+	return (
+		<main>
+			<h1>Chore Points</h1>
+			<p>API: {apiState}</p>
+		</main>
+	);
+}

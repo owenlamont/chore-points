@@ -1,0 +1,7 @@
+[run]
+source = src
+# Imports the Workers runtime's `js` module, which only exists inside workerd.
+omit = src/worker.py
+
+[report]
+skip_empty = true

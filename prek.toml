@@ -1,0 +1,191 @@
+#:schema https://www.schemastore.org/prek.json
+
+[update]
+cooldown_days = 7
+freeze = true
+
+[[repos]]
+repo = "https://github.com/pre-commit/pre-commit-hooks"
+rev = "3e8a8703264a2f4a69428a0aa4dcb512790b2c8c"  # frozen: v6.0.0
+hooks = [
+  { id = "trailing-whitespace" },
+  { id = "end-of-file-fixer" },
+  { id = "check-case-conflict" },
+  { id = "destroyed-symlinks" },
+  { id = "check-illegal-windows-names" },
+  { id = "check-merge-conflict" },
+  { id = "check-symlinks" },
+  { id = "check-toml" },
+  { id = "check-xml" },
+  {
+    id = "check-yaml",
+    args = ["--allow-multiple-documents"]
+  },
+  {
+    id = "check-added-large-files",
+    exclude = '(^|/)uv\.lock$'
+  },
+  {
+    id = "no-commit-to-branch",
+    args = [
+      "--branch",
+      "main"
+    ]
+  },
+  {
+    id = "mixed-line-ending",
+    args = ["--fix=lf"]
+  },
+  {
+    id = "name-tests-test",
+    args = ["--pytest-test-first"]
+  }
+]
+
+[[repos]]
+repo = "https://github.com/rohaquinlop/complexipy-pre-commit"
+rev = "6dd76489ad312530c2df68a71ea4ecad96024937"  # frozen: v9.0.0
+hooks = [
+  {
+    id = "complexipy",
+    pass_filenames = false
+  }
+]
+
+[[repos]]
+repo = "https://github.com/astral-sh/ty-pre-commit"
+rev = "ea59141dc67af79cd17c920e5f145b706af5442e"  # frozen: v1.4.0
+hooks = [
+  { id = "ty" }
+]
+
+[[repos]]
+repo = "https://github.com/rvben/rumdl-pre-commit"
+rev = "14c1b1b7aa21245e09a6dc92288a975e2c26071b"  # frozen: v0.4.2
+hooks = [
+  { id = "rumdl" }
+]
+
+[[repos]]
+repo = "https://github.com/charliermarsh/ruff-pre-commit"
+rev = "38633d9dcfcefeec97cfd6ca7d3466f08dd696d4"  # frozen: v0.17.7
+hooks = [
+  {
+    id = "ruff-check",
+    args = [
+      "--fix",
+      "--exit-non-zero-on-fix",
+      "--show-fixes"
+    ],
+    types_or = [
+      "python",
+      "pyi",
+      "jupyter"
+    ]
+  },
+  {
+    id = "ruff-format",
+    types_or = [
+      "python",
+      "pyi",
+      "jupyter"
+    ]
+  }
+]
+
+[[repos]]
+repo = "https://github.com/biomejs/pre-commit"
+rev = "c5af139375d63013448d618854b2e095fedd2ed2"  # frozen: v2.6.11
+hooks = [
+  { id = "biome-check" }
+]
+
+[[repos]]
+repo = "https://github.com/adhtruong/mirrors-typos"
+rev = "5280ee0148fe2a0d85f0ff9f7c0ad52e24f35aa6"  # frozen: v1.53.0
+hooks = [
+  {
+    id = "typos",
+    args = [
+      "--force-exclude",
+      "--config",
+      "typos.toml"
+    ]
+  }
+]
+
+[[repos]]
+repo = "local"
+hooks = [
+  {
+    id = "uv audit",
+    name = "uv audit",
+    language = "system",
+    entry = "uv audit --preview-features audit",
+    always_run = true,
+    pass_filenames = false,
+    types = ["python", "toml"]
+  }
+]
+
+[[repos]]
+repo = "local"
+hooks = [
+  {
+    id = "pnpm audit",
+    name = "pnpm audit",
+    language = "system",
+    entry = "pnpm audit",
+    always_run = true,
+    pass_filenames = false
+  }
+]
+
+[[repos]]
+repo = "https://github.com/owenlamont/ryl-pre-commit"
+rev = "60eaccd1b443ccc321b11acfb1ec44787d3ce72a"  # frozen: v0.30.1
+hooks = [
+  { id = "ryl-check" },
+  { id = "ryl-check-markdown" },
+  { id = "ryl-format" },
+  { id = "ryl-format-markdown" },
+]
+
+[[repos]]
+repo = "https://github.com/woodruffw/zizmor-pre-commit"
+rev = "c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8"  # frozen: v1.33.1
+hooks = [
+  {
+    id = "zizmor",
+    args = [
+      "--min-severity",
+      "low",
+      "--min-confidence",
+      "medium",
+      "--fix=safe",
+      "."
+    ],
+    pass_filenames = false
+  }
+]
+
+[[repos]]
+repo = "local"
+hooks = [
+  {
+    id = "tsc",
+    name = "tsc --noEmit",
+    language = "system",
+    entry = "pnpm --dir frontend exec tsc --noEmit",
+    files = '^frontend/',
+    pass_filenames = false
+  },
+  {
+    id = "oxlint",
+    name = "oxlint --type-aware",
+    language = "system",
+    entry = "pnpm --dir frontend lint",
+    files = '^frontend/',
+    pass_filenames = false
+  }
+]
