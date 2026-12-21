@@ -1,0 +1,76 @@
+name: Update Dependencies and Linters
+on:
+  schedule:
+    - cron: '0 10 * * 5'  # Friday 18:00 UTC+8
+  workflow_dispatch:
+
+jobs:
+  refresh-dependencies-and-linters:
+    runs-on: ubuntu-latest
+    environment: automation
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install toolchain
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
+        with:
+          minimum_release_age: 7d
+          export_path: false
+      - name: Bump the tool pins in mise.toml
+        run: mise upgrade --bump --minimum-release-age 7d
+      - name: Upgrade Python dependencies
+        run: uv lock --upgrade
+      - name: Upgrade frontend dependencies
+        run: pnpm update --recursive --latest
+      - name: Run prek update --freeze --cooldown-days 7
+        run: prek update --freeze --cooldown-days 7
+      - name: Sync biome.json $schema to the biome pre-commit hook rev
+        run: |
+          set -euo pipefail
+          hook_block=$(grep -A2 'biomejs/pre-commit' prek.toml || true)
+          if [ -z "$hook_block" ]; then
+            echo "biomejs/pre-commit hook not found in prek.toml; skipping schema sync."
+            exit 0
+          fi
+          rev=$(printf '%s\n' "$hook_block" | sed -nE 's/^[[:space:]]*rev = "[0-9a-f]{40}"[[:space:]]*# frozen: v?([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$/\1/p')
+          if [ -z "$rev" ]; then
+            echo "::error::biomejs/pre-commit hook present but its rev is not a frozen SHA with a stable vX.Y.Z comment; refusing to leave biome.json \$schema out of sync. Update the sync step in update.yml." >&2
+            exit 1
+          fi
+          sed -i -E "s#(biomejs\.dev/schemas/)[0-9.]+#\1${rev}#" biome.json
+          echo "Synced biome.json \$schema to ${rev}."
+      - name: Check for changes
+        id: check_diff
+        run: |
+          if git diff --quiet; then
+            echo "changed=false" >> $GITHUB_OUTPUT
+          else
+            echo "changed=true" >> $GITHUB_OUTPUT
+          fi
+      - name: Generate token
+        if: steps.check_diff.outputs.changed == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        id: generate-token
+        with:
+          app-id: ${{ secrets.AUTH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AUTH_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Create PR with updated deps and linters
+        if: steps.check_diff.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1  # v8.1.3
+        with:
+          token: ${{ steps.generate-token.outputs.token }}
+          commit-message: 'chore: refresh dependencies and linters'
+          title: 'chore: refresh dependencies and linters'
+          body: |
+            Bumps every pin to the newest release at least 7 days old:
+            `mise.toml` tools (`mise upgrade --bump`), `uv.lock`
+            (`uv lock --upgrade`), `pnpm-lock.yaml` (`pnpm update --latest`)
+            and `prek.toml` hook revs (`prek update --freeze`), then syncs `biome.json`'s `$schema` to the `biomejs/pre-commit` hook rev.
+          branch: bot/update-deps-and-linters
+          author: GitHub Actions <actions@github.com>
+          delete-branch: true

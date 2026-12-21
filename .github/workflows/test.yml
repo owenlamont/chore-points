@@ -1,0 +1,51 @@
+name: Test
+on:
+  pull_request:
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install toolchain
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
+        with:
+          minimum_release_age: 7d
+      - name: Install the project
+        run: uv sync --locked
+      - name: Run tests with coverage
+        run: |
+          set -o pipefail
+          uv run pytest --color=no -n logical --timeout=120 --cov --cov-branch --cov-report=term-missing | tee pytest_output.txt
+      - name: Write coverage to the job summary
+        if: always()
+        run: |
+          {
+            echo '### Python coverage'
+            echo '```txt'
+            sed -n '/coverage:/,$p' pytest_output.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+  vitest:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install toolchain
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
+        with:
+          minimum_release_age: 7d
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run Vitest
+        run: pnpm --dir frontend test --coverage
+      - name: Build the frontend
+        run: pnpm --dir frontend build

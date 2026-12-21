@@ -1,0 +1,7 @@
+packages:
+  - frontend
+allowBuilds:
+  esbuild: true
+  workerd: true
+minimumReleaseAge: 10080
+trustPolicy: no-downgrade
