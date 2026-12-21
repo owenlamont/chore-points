@@ -21,3 +21,13 @@ test("shows the API as down when the health check fails", async () => {
 
 	expect(await screen.findByText("API: down")).toBeTruthy();
 });
+
+test("shows the API as down when the health check returns an unexpected body", async () => {
+	vi.spyOn(globalThis, "fetch").mockResolvedValue(
+		Response.json({ status: "degraded" }),
+	);
+
+	render(<App />);
+
+	expect(await screen.findByText("API: down")).toBeTruthy();
+});

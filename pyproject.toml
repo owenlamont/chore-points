@@ -3,7 +3,8 @@ name = "chore-points"
 version = "0.1.0"
 description = "Household chore tracker with points rewards, on Cloudflare Workers"
 readme = "README.md"
-license = { file = "LICENSE" }
+license = "MIT OR Apache-2.0"
+license-files = ["LICENSE", "LICENSE-APACHE"]
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "fastapi>=0.168.0",

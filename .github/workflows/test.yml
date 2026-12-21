@@ -46,6 +46,6 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
       - name: Run Vitest
-        run: pnpm --dir frontend test
+        run: pnpm --dir frontend test --coverage
       - name: Build the frontend
         run: pnpm --dir frontend build
