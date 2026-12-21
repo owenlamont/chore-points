@@ -58,15 +58,13 @@ ignore = [
 ]
 extend-select = ["RUF027"]
 preview = true
-
-[lint.per-file-ignores]
-"tests/**" = ["D102", "D103", "S101"]
-
-# Allow fix for all enabled rules (when `--fix`) is provided.
 fixable = ["ALL"]
 unfixable = [
     "B905", # Enforce strict argument on zip - but don't autofix as strict=False
 ]
+
+[lint.per-file-ignores]
+"tests/**" = ["D102", "D103", "S101"]
 
 [lint.flake8-pytest-style]
 mark-parentheses = false

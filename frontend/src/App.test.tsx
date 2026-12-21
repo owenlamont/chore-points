@@ -1,6 +1,8 @@
-import { render, screen } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App";
+
+afterEach(cleanup);
 
 test("shows the API as up when the health check succeeds", async () => {
 	vi.spyOn(globalThis, "fetch").mockResolvedValue(

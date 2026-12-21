@@ -7,9 +7,13 @@ export function App() {
 	const [apiState, setApiState] = useState<ApiState>("checking");
 
 	useEffect(() => {
+		let current = true;
 		fetchHealth()
-			.then(() => setApiState("up"))
-			.catch(() => setApiState("down"));
+			.then(() => current && setApiState("up"))
+			.catch(() => current && setApiState("down"));
+		return () => {
+			current = false;
+		};
 	}, []);
 
 	return (
