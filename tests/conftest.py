@@ -115,6 +115,11 @@ def connection() -> Iterator[sqlite3.Connection]:
 
 
 @pytest.fixture
+def database(connection: sqlite3.Connection) -> SQLiteDatabase:
+    return SQLiteDatabase(connection)
+
+
+@pytest.fixture
 def certs(signing_key: rsa.RSAPrivateKey) -> CertsEndpoint:
     return CertsEndpoint(keys={"current": signing_key})
 
@@ -150,8 +155,8 @@ def app(certs: CertsEndpoint) -> FastAPI:
 
 
 @pytest.fixture
-def anonymous(app: FastAPI, connection: sqlite3.Connection) -> Iterator[TestClient]:
-    env = FakeEnv(DB=SQLiteDatabase(connection))
+def anonymous(app: FastAPI, database: SQLiteDatabase) -> Iterator[TestClient]:
+    env = FakeEnv(DB=database)
 
     async def app_with_env(scope, receive, send) -> None:
         await app(scope | {"env": env}, receive, send)
