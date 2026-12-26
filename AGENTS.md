@@ -67,6 +67,9 @@ Cloudflare dashboard and the owner's 1Password; the repo carries only placeholde
   token for a known user, and same-origin JSON for writes. Never add a route outside them.
 - Admin routes go on `admin.router`, which refuses members.
 - Take identity and role from `CurrentUser`, never from request data.
+- Member routes read and change only rows belonging to `CurrentUser`.
+- Points change only by adding a `ledger_entries` row; read totals from the `balances`
+  view and never store one.
 - Never add an authentication bypass for development; use `scripts/dev_identity.py`.
 
 ## Code Style

@@ -7,7 +7,7 @@ from pydantic import Field, StringConstraints
 
 from chore_points.api_model import APIModel
 from chore_points.identity import CurrentUser, Role
-from chore_points.runtime import Database, RequestEnv, Row
+from chore_points.runtime import Database, QueryResult, RequestEnv, Row, Statement
 
 
 class AssignmentMode(StrEnum):
@@ -54,6 +54,17 @@ class Chore(APIModel):
 
 class Reassignment(APIModel):
     assignee_id: int
+
+
+class CashOut(APIModel):
+    id: int
+    points: int
+    cents_per_point: int
+    paid: bool
+
+
+class MemberCashOut(CashOut):
+    member_name: str
 
 
 class Settings(APIModel):
@@ -197,6 +208,105 @@ async def reassign_chore(
     if current["status"] != ChoreStatus.OPEN:
         raise HTTPException(status.HTTP_409_CONFLICT, "Only open chores can move")
     raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, _NOT_A_MEMBER)
+
+
+@router.post("/chores/{chore_id}/approve")
+async def approve_chore(chore_id: int, env: RequestEnv) -> Chore:
+    """Approve a submitted chore and credit its points to the assignee.
+
+    Refuses with 404 for an unknown chore and 409 for one not awaiting approval.
+
+    Returns:
+        The approved chore.
+    """
+    credit = env.DB.prepare(
+        "INSERT INTO ledger_entries (member_id, points, chore_id) "
+        "SELECT assignee_id, points, id FROM chores "
+        "WHERE id = ? AND status = 'submitted'"
+    ).bind(chore_id)
+    approve = _settle_statement(env.DB, chore_id, ChoreStatus.APPROVED)
+    _, approved = await env.DB.batch([credit, approve])
+    return await _settled_chore(env.DB, chore_id, approved)
+
+
+@router.post("/chores/{chore_id}/reject")
+async def reject_chore(chore_id: int, env: RequestEnv) -> Chore:
+    """Send a submitted chore back without crediting anything.
+
+    Refuses with 404 for an unknown chore and 409 for one not awaiting approval.
+
+    Returns:
+        The rejected chore, which its assignee can submit again.
+    """
+    rejected = await _settle_statement(env.DB, chore_id, ChoreStatus.REJECTED).all()
+    return await _settled_chore(env.DB, chore_id, rejected)
+
+
+def _settle_statement(
+    database: Database, chore_id: int, outcome: ChoreStatus
+) -> Statement:
+    return database.prepare(
+        "UPDATE chores SET status = ? WHERE id = ? AND status = 'submitted' "
+        "RETURNING id, template_id, title, points, assignee_id, due_on, status"
+    ).bind(outcome.value, chore_id)
+
+
+async def _settled_chore(
+    database: Database, chore_id: int, settled: QueryResult
+) -> Chore:
+    for row in settled["results"]:
+        return Chore.model_validate(row)
+    known = (
+        await database.prepare("SELECT id FROM chores WHERE id = ?")
+        .bind(chore_id)
+        .first()
+    )
+    if known is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such chore")
+    raise HTTPException(status.HTTP_409_CONFLICT, "This chore isn't awaiting approval")
+
+
+@router.get("/cash-outs")
+async def list_cash_outs(env: RequestEnv) -> list[MemberCashOut]:
+    """List every member's cash-outs.
+
+    Returns:
+        Unpaid cash-outs first, then newest first.
+    """
+    found = await env.DB.prepare(
+        "SELECT request.id, points, cents_per_point, paid, display_name AS member_name "
+        "FROM cash_out_requests AS request JOIN users ON users.id = member_id "
+        "ORDER BY paid, request.id DESC"
+    ).all()
+    return [MemberCashOut.model_validate(row) for row in found["results"]]
+
+
+@router.post("/cash-outs/{cash_out_id}/pay")
+async def pay_cash_out(cash_out_id: int, env: RequestEnv) -> MemberCashOut:
+    """Record that a cash-out was paid, debiting its points.
+
+    Returns:
+        The paid cash-out.
+
+    Raises:
+        HTTPException: 404 for an unknown cash-out, 409 when it was already paid.
+    """
+    debit = env.DB.prepare(
+        "INSERT INTO ledger_entries (member_id, points, cash_out_id) "
+        "SELECT member_id, -points, id FROM cash_outs WHERE id = ? "
+        "ON CONFLICT (cash_out_id) DO NOTHING RETURNING id"
+    ).bind(cash_out_id)
+    read_back = env.DB.prepare(
+        "SELECT request.id, points, cents_per_point, paid, display_name AS member_name "
+        "FROM cash_out_requests AS request JOIN users ON users.id = member_id "
+        "WHERE request.id = ?"
+    ).bind(cash_out_id)
+    debited, found = await env.DB.batch([debit, read_back])
+    if not found["results"]:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such cash-out")
+    if not debited["results"]:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This cash-out is already paid")
+    return MemberCashOut.model_validate(found["results"][0])
 
 
 @router.get("/settings")

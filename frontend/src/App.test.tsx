@@ -41,6 +41,7 @@ test("an expired token during an admin's change asks for a new sign-in", async (
 		"/api/admin/members": [],
 		"/api/admin/chores": [],
 		"/api/admin/settings": { centsPerPoint: 10 },
+		"/api/admin/cash-outs": [],
 	};
 	const fetchMock = vi
 		.spyOn(globalThis, "fetch")

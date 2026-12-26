@@ -29,7 +29,7 @@ WEEKLY_ROTATION: Final = {"everyDays": 7, "assignmentMode": "rotate"}
 def test_members_are_refused_on_every_admin_route(
     member: TestClient, method: str, path: str
 ) -> None:
-    response = member.request(method, path.format(chore_id=1), json={})
+    response = member.request(method, path.format(chore_id=1, cash_out_id=1), json={})
 
     assert response.status_code == 403
 
