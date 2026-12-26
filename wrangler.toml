@@ -16,4 +16,4 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "chore-points"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "3b2ebcd1-70ad-42b2-a1cf-c47c9ed19e93"
