@@ -1,35 +1,29 @@
 import { useState } from "react";
-import { type Chore, type Member, reassignChore } from "./api";
-
-const dayFormat = new Intl.DateTimeFormat(undefined, {
-	weekday: "long",
-	day: "numeric",
-	month: "long",
-	timeZone: "UTC",
-});
-
-const statusLabels = {
-	open: "To do",
-	submitted: "Waiting for approval",
-	approved: "Approved",
-	rejected: "Not approved",
-} as const satisfies Record<Chore["status"], string>;
+import {
+	approveChore,
+	type Chore,
+	type Member,
+	reassignChore,
+	rejectChore,
+} from "./api";
+import { formatDay, statusLabels } from "./labels";
 
 type Props = {
 	chores: Chore[];
 	members: Member[];
-	onMoved: (chore: Chore) => void;
+	onChanged: (chore: Chore) => void;
 };
 
-export function ChoreChart({ chores, members, onMoved }: Props) {
+export function ChoreChart({ chores, members, onChanged }: Props) {
 	const [message, setMessage] = useState("");
+	const [settling, setSettling] = useState(false);
 	const nameOf = (memberId: number) =>
 		members.find(({ id }) => id === memberId)?.displayName ?? "Someone else";
 
 	function move(chore: Chore, assigneeId: number) {
 		reassignChore(chore.id, assigneeId)
 			.then((moved) => {
-				onMoved(moved);
+				onChanged(moved);
 				setMessage(`Moved “${moved.title}” to ${nameOf(moved.assigneeId)}.`);
 			})
 			.catch(() =>
@@ -37,6 +31,21 @@ export function ChoreChart({ chores, members, onMoved }: Props) {
 					`Couldn't move “${chore.title}”. Reload to see its latest state.`,
 				),
 			);
+	}
+
+	function settle(chore: Chore, decide: typeof approveChore) {
+		setSettling(true);
+		decide(chore.id)
+			.then((settled) => {
+				onChanged(settled);
+				setMessage(`${statusLabels[settled.status]}: “${settled.title}”.`);
+			})
+			.catch(() =>
+				setMessage(
+					`Couldn't update “${chore.title}”. Reload to see its latest state.`,
+				),
+			)
+			.finally(() => setSettling(false));
 	}
 
 	const days = Map.groupBy(chores, ({ dueOn }) => dueOn);
@@ -49,7 +58,7 @@ export function ChoreChart({ chores, members, onMoved }: Props) {
 			)}
 			{[...days].map(([dueOn, due]) => (
 				<section key={dueOn} aria-labelledby={`due-${dueOn}`}>
-					<h3 id={`due-${dueOn}`}>{dayFormat.format(new Date(dueOn))}</h3>
+					<h3 id={`due-${dueOn}`}>{formatDay(dueOn)}</h3>
 					<ul>
 						{due.map((chore) => (
 							<li key={chore.id}>
@@ -79,7 +88,30 @@ export function ChoreChart({ chores, members, onMoved }: Props) {
 										))}
 									</select>
 								) : (
-									<span>{nameOf(chore.assigneeId)}</span>
+									<div className="decision">
+										<span>{nameOf(chore.assigneeId)}</span>
+										{chore.status === "submitted" && (
+											<>
+												<button
+													type="button"
+													disabled={settling}
+													aria-label={`Approve “${chore.title}”`}
+													onClick={() => settle(chore, approveChore)}
+												>
+													Approve
+												</button>
+												<button
+													type="button"
+													className="secondary"
+													disabled={settling}
+													aria-label={`Reject “${chore.title}”`}
+													onClick={() => settle(chore, rejectChore)}
+												>
+													Reject
+												</button>
+											</>
+										)}
+									</div>
 								)}
 							</li>
 						))}
