@@ -5,5 +5,9 @@ error-on-warning = true
 redundant-cast = "error"
 unused-ignore-comment = "error"
 
+[analysis]
+allowed-unresolved-imports = ["js"]  # Exists only inside workerd
+
 [environment]
 python-version = "3.14"
+root = [".", "src", "scripts"]

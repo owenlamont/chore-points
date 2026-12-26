@@ -8,7 +8,7 @@ chore-points is a household chore tracker. Admins assign one-off and recurring c
 to members, members submit completed chores, admins approve them for points, and
 members cash points in for money at a configurable rate. It runs as one Cloudflare
 Python Worker (FastAPI) that serves a React frontend from Workers Static Assets, with
-state in D1 and sign-in through Cloudflare Access.
+state in D1 and sign-in through Google.
 
 ## Keep Household Details Out Of The Repo
 
@@ -31,6 +31,10 @@ Cloudflare dashboard and the owner's 1Password; the repo carries only placeholde
 - `src/worker.py` – Worker entry point; adapts the FastAPI app to the Workers runtime.
 - `src/chore_points/` – Backend code. Must stay importable under plain CPython so the
   tests can run without the Workers runtime.
+- `migrations/` – D1 schema changes, applied in filename order by
+  `wrangler d1 migrations`. Never edit one that has been merged; add another.
+- `scripts/` – Operator tools: seed users from 1Password, and stand in for Google
+  sign-in locally.
 - `tests/` – Pytest suite mirroring `src/chore_points/`.
 - `frontend/` – Vite + React + TypeScript app, built to `frontend/dist/`.
 - `wrangler.toml` – Worker, assets and binding configuration.
@@ -49,10 +53,20 @@ Cloudflare dashboard and the owner's 1Password; the repo carries only placeholde
 - The Python version follows `compatibility_date` in `wrangler.toml` (3.14 from
   2026-09-01). Keep `requires-python` and `ty.toml` in step with it.
 - Runtime dependencies must be pure Python or ship Pyodide (PyEmscripten) wheels.
+- `uv.lock` resolves for CPython, but the Worker runs whatever version Pyodide's index
+  ships, so `uv audit` says nothing about a compiled package there. Check the version
+  `pywrangler sync` writes to `pylock.toml` before adopting one.
 - Import the `workers` module only from `src/worker.py`; it does not exist under
   CPython.
 - Parse JSON with Pydantic models, or `pydantic_core.from_json` where no model fits.
   Never use the stdlib `json` module.
+
+## Security Invariants
+
+- Every route sits behind `create_app`'s global dependencies: a verified Google ID
+  token for a known user, and same-origin JSON for writes. Never add a route outside them.
+- Take identity and role from `CurrentUser`, never from request data.
+- Never add an authentication bypass for development; use `scripts/dev_identity.py`.
 
 ## Code Style
 
@@ -69,7 +83,7 @@ Cloudflare dashboard and the owner's 1Password; the repo carries only placeholde
 - Install the toolchain with `mise install`, then `uv sync` and `pnpm install`.
 - Run the Worker locally with `uv run pywrangler dev` (serves on
   `http://localhost:8787`) and the frontend dev server with `pnpm --dir frontend dev`,
-  which proxies `/api` to the Worker.
+  which proxies `/api` to the Worker. The README has the full start order.
 - Use `uv run python` for ad-hoc Python.
 
 ## Automated Tests

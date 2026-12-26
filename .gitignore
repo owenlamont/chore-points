@@ -229,3 +229,4 @@ python_modules/
 pylock.toml
 .venv-workers/
 node_modules/
+frontend/.env.*.local

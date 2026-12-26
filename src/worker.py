@@ -1,6 +1,73 @@
-from workers import asgi
+from typing import Never, override
 
-from chore_points.app import app
+import js
+import jwt
+from jwt.algorithms import Algorithm
+from pyodide.ffi import JsProxy, run_sync, to_js
+from workers import asgi, fetch
+
+from chore_points.app import create_app
 
 
-Default = asgi.entrypoint(app)
+_RS256 = to_js(
+    {"name": "RSASSA-PKCS1-v1_5", "hash": "SHA-256"},
+    dict_converter=js.Object.fromEntries,
+)
+
+
+class WebCryptoRS256(Algorithm):
+    """Verify RS256 with the runtime's WebCrypto.
+
+    Pyodide's `cryptography` build lags upstream security releases, so PyJWT's own RS256
+    is not used.
+    """
+
+    @override
+    def prepare_key(self, key: JsProxy) -> JsProxy:
+        return key
+
+    @override
+    def verify(self, msg: bytes, key: JsProxy, sig: bytes) -> bool:
+        return run_sync(js.crypto.subtle.verify(_RS256, key, to_js(sig), to_js(msg)))
+
+    @override
+    def sign(self, msg: bytes, key: JsProxy) -> Never:
+        raise NotImplementedError
+
+    @staticmethod
+    @override
+    def from_jwk(jwk: str | dict[str, str]) -> JsProxy:
+        return run_sync(
+            js.crypto.subtle.importKey(
+                "jwk",
+                to_js(jwk, dict_converter=js.Object.fromEntries),
+                _RS256,
+                False,
+                to_js(["verify"]),
+            )
+        )
+
+    @staticmethod
+    @override
+    def to_jwk(key_obj: JsProxy, as_dict: bool = False) -> Never:
+        raise NotImplementedError
+
+
+async def fetch_certs(url: str) -> bytes:
+    """Download the signing certs document.
+
+    Returns:
+        The raw JSON body.
+
+    Raises:
+        OSError: The certs endpoint did not answer with a success status.
+    """
+    response = await fetch(url)
+    if not response.ok:
+        raise OSError(f"Fetching {url} failed with HTTP {response.status}")
+    return await response.bytes()
+
+
+jwt.register_algorithm("RS256", WebCryptoRS256())
+
+Default = asgi.entrypoint(create_app(fetch_certs))

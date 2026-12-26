@@ -1,21 +1,34 @@
-from typing import Literal
+from fastapi import Depends, FastAPI
 
-from fastapi import FastAPI
-from pydantic import BaseModel
+from chore_points.identity import (
+    current_user,
+    CurrentUser,
+    FetchCerts,
+    SigningKeys,
+    User,
+)
+from chore_points.request_guards import add_security_headers, require_same_origin_json
 
 
-class Health(BaseModel, frozen=True, extra="forbid"):
-    status: Literal["ok"]
+def create_app(fetch_certs: FetchCerts) -> FastAPI:
+    """Build the API, where every route requires a verified household user.
 
-
-app = FastAPI(title="Chore Points", docs_url=None, redoc_url=None)
-
-
-@app.get("/api/health")
-def health() -> Health:
-    """Report that the API is reachable.
+    Args:
+        fetch_certs: Returns the body of the signing certs document at the given URL.
 
     Returns:
-        An `ok` status whenever the Worker is serving requests.
+        The ASGI application.
     """
-    return Health(status="ok")
+    app = FastAPI(
+        title="Chore Points",
+        openapi_url=None,
+        dependencies=[Depends(current_user), Depends(require_same_origin_json)],
+    )
+    app.state.signing_keys = SigningKeys(fetch_certs)
+    app.middleware("http")(add_security_headers)
+
+    @app.get("/api/me")
+    async def me(user: CurrentUser) -> User:
+        return user
+
+    return app

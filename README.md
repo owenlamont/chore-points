@@ -9,7 +9,7 @@ at a configurable rate.
 - Backend: FastAPI on Cloudflare Python Workers
 - Database: Cloudflare D1 (SQLite)
 - Frontend: React and TypeScript, built with Vite and served as Workers Static Assets
-- Sign-in: Cloudflare Access with Google as the identity provider
+- Sign-in: Google ID tokens, verified by the Worker
 
 ## Development
 
@@ -20,7 +20,39 @@ pnpm install
 uv run pytest -n logical
 pnpm --dir frontend test
 pnpm build
+```
+
+To run the app, create a user in the local database and start each server in its own
+terminal, in this order:
+
+```sh
+pnpm exec wrangler d1 migrations apply chore-points --local
+pnpm exec wrangler d1 execute chore-points --local --command \
+  "INSERT INTO users (email, display_name, role) VALUES ('a@example.com', 'A', 'admin')"
+uv run python scripts/dev_identity.py a@example.com
 uv run pywrangler dev
+pnpm --dir frontend dev
+```
+
+`dev_identity.py` stands in for Google sign-in: it signs a token for that email and
+serves the certs that verify it, so the Worker checks identity locally exactly as it
+does in production.
+
+## Deployed configuration
+
+Sign-in needs a Google OAuth client of type "Web application", with the app's address
+as an authorised JavaScript origin. Its client ID is public, and goes in both
+`wrangler.toml` (`GOOGLE_CLIENT_ID`) and `frontend/src/GoogleSignIn.tsx`.
+
+Anyone can open the app's address, but the API answers only signed-in users listed in
+the database. A sign-in lasts an hour, the lifetime of Google's token.
+
+Users come from a 1Password secret holding a JSON list of `email`, `displayName` and
+`role` (`admin` or `member`). Rerun this after changing it; users dropped from the list
+stay in the database:
+
+```sh
+uv run python scripts/seed_users.py op://<vault>/<item>/<field> --remote
 ```
 
 ## Licence

@@ -1,42 +1,83 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 
-afterEach(cleanup);
+type GoogleOptions = {
+	callback: (response: { credential: string }) => void;
+};
 
-test("shows the API as up when the health check succeeds", async () => {
-	vi.spyOn(globalThis, "fetch").mockResolvedValue(
-		Response.json({ status: "ok" }),
-	);
+const initialize = vi.fn<(options: GoogleOptions) => void>();
+const renderButton = vi.fn();
 
-	render(<App />);
-
-	expect(await screen.findByText("API: up")).toBeTruthy();
+beforeEach(() => {
+	sessionStorage.clear();
+	vi.stubGlobal("google", { accounts: { id: { initialize, renderButton } } });
+	vi.spyOn(document.head, "append").mockImplementation((script) => {
+		queueMicrotask(() => fireEvent.load(script as HTMLScriptElement));
+	});
 });
 
-test("shows the API as down when the health check fails", async () => {
-	vi.spyOn(globalThis, "fetch").mockResolvedValue(
-		new Response(null, { status: 503 }),
-	);
-
-	render(<App />);
-
-	expect(await screen.findByText("API: down")).toBeTruthy();
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
 });
 
-test("shows the API as down when the health check returns an unexpected body", async () => {
-	vi.spyOn(globalThis, "fetch").mockResolvedValue(
-		Response.json({ status: "degraded" }),
-	);
+test.each([
+	{
+		name: "a known user by name",
+		response: Response.json({ id: 1, displayName: "Sam", role: "member" }),
+		message: "Signed in as Sam",
+	},
+	{
+		name: "an account outside the household",
+		response: new Response(null, { status: 403 }),
+		message: /isn't set up here/,
+	},
+	{
+		name: "a visitor without a valid token",
+		response: new Response(null, { status: 401 }),
+		message: /Sign in to see/,
+	},
+	{
+		name: "a failing API",
+		response: new Response(null, { status: 500 }),
+		message: /Reload the page/,
+	},
+	{
+		name: "an unexpected body",
+		response: Response.json({ id: 1, displayName: "Sam", role: "owner" }),
+		message: /Reload the page/,
+	},
+])("greets $name", async ({ response, message }) => {
+	vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
 
 	render(<App />);
 
-	expect(await screen.findByText("API: down")).toBeTruthy();
+	expect(await screen.findByText(message)).toBeTruthy();
+});
+
+test("signing in sends Google's token, and signing out forgets it", async () => {
+	const sentTokens: (string | null)[] = [];
+	vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+		const token = new Headers(init?.headers).get("Authorization");
+		sentTokens.push(token);
+		return token === "Bearer google-token"
+			? Response.json({ id: 1, displayName: "Sam", role: "member" })
+			: new Response(null, { status: 401 });
+	});
+	render(<App />);
+	await vi.waitFor(() => expect(renderButton).toHaveBeenCalled());
+
+	initialize.mock.lastCall?.[0].callback({ credential: "google-token" });
+	fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+
+	expect(await screen.findByText(/Sign in to see/)).toBeTruthy();
+	expect(sentTokens.at(-1)).not.toContain("google-token");
 });
 
 test("links to the third-party licences", () => {
 	vi.spyOn(globalThis, "fetch").mockResolvedValue(
-		Response.json({ status: "ok" }),
+		Response.json({ id: 1, displayName: "Sam", role: "member" }),
 	);
 
 	render(<App />);
