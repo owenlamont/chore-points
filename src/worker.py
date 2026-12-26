@@ -1,12 +1,14 @@
-from typing import Never, override
+from datetime import datetime, UTC
+from typing import Final, Never, override, Protocol
 
 import js
 import jwt
 from jwt.algorithms import Algorithm
 from pyodide.ffi import JsProxy, run_sync, to_js
-from workers import asgi, fetch
+from workers import asgi, fetch, Request, Response, WorkerEntrypoint
 
 from chore_points.app import create_app
+from chore_points.recurring import create_due_chores
 
 
 _RS256 = to_js(
@@ -70,4 +72,27 @@ async def fetch_certs(url: str) -> bytes:
 
 jwt.register_algorithm("RS256", WebCryptoRS256())
 
-Default = asgi.entrypoint(create_app(fetch_certs))
+
+_APP: Final = create_app(fetch_certs)
+
+
+class ScheduledController(Protocol):
+    scheduledTime: int  # ruff: ignore[mixed-case-variable-in-class-scope] - named by the Workers runtime
+
+
+class Default(WorkerEntrypoint):
+    async def fetch(self, request: Request) -> Response:
+        """Answer one HTTP request with the FastAPI app.
+
+        Returns:
+            The app's response.
+        """
+        return await asgi.fetch(_APP, request, self.env, self.ctx)
+
+    async def scheduled(
+        self, controller: ScheduledController, _env: None, _ctx: None
+    ) -> None:
+        """Create today's recurring chores and log the outcome as one JSON line."""
+        scheduled_at = datetime.fromtimestamp(controller.scheduledTime / 1000, UTC)
+        run = await create_due_chores(self.env.DB, scheduled_at.date())
+        print(run.model_dump_json())
