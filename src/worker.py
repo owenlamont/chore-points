@@ -11,10 +11,12 @@ from chore_points.app import create_app
 from chore_points.recurring import create_due_chores
 
 
-_RS256 = to_js(
-    {"name": "RSASSA-PKCS1-v1_5", "hash": "SHA-256"},
-    dict_converter=js.Object.fromEntries,
-)
+def _rs256() -> JsProxy:
+    # Built per call: Cloudflare's deploy-time snapshot refuses a global JS object.
+    return to_js(
+        {"name": "RSASSA-PKCS1-v1_5", "hash": "SHA-256"},
+        dict_converter=js.Object.fromEntries,
+    )
 
 
 class WebCryptoRS256(Algorithm):
@@ -30,7 +32,7 @@ class WebCryptoRS256(Algorithm):
 
     @override
     def verify(self, msg: bytes, key: JsProxy, sig: bytes) -> bool:
-        return run_sync(js.crypto.subtle.verify(_RS256, key, to_js(sig), to_js(msg)))
+        return run_sync(js.crypto.subtle.verify(_rs256(), key, to_js(sig), to_js(msg)))
 
     @override
     def sign(self, msg: bytes, key: JsProxy) -> Never:
@@ -43,7 +45,7 @@ class WebCryptoRS256(Algorithm):
             js.crypto.subtle.importKey(
                 "jwk",
                 to_js(jwk, dict_converter=js.Object.fromEntries),
-                _RS256,
+                _rs256(),
                 False,
                 to_js(["verify"]),
             )
