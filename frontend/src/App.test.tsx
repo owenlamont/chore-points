@@ -33,3 +33,17 @@ test("shows the API as down when the health check returns an unexpected body", a
 
 	expect(await screen.findByText("API: down")).toBeTruthy();
 });
+
+test("links to the third-party licences", () => {
+	vi.spyOn(globalThis, "fetch").mockResolvedValue(
+		Response.json({ status: "ok" }),
+	);
+
+	render(<App />);
+
+	expect(
+		screen
+			.getByRole("link", { name: "Third-party licences" })
+			.getAttribute("href"),
+	).toBe("/third-party-licences.txt");
+});

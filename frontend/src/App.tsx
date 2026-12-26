@@ -20,6 +20,9 @@ export function App() {
 		<main>
 			<h1>Chore Points</h1>
 			<p>API: {apiState}</p>
+			<footer>
+				<a href="/third-party-licences.txt">Third-party licences</a>
+			</footer>
 		</main>
 	);
 }
