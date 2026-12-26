@@ -9,7 +9,7 @@ at a configurable rate.
 - Backend: FastAPI on Cloudflare Python Workers
 - Database: Cloudflare D1 (SQLite)
 - Frontend: React and TypeScript, built with Vite and served as Workers Static Assets
-- Sign-in: Cloudflare Access with Google as the identity provider
+- Sign-in: Google ID tokens, verified by the Worker
 
 ## Development
 
@@ -35,18 +35,18 @@ uv run pywrangler dev
 pnpm --dir frontend dev
 ```
 
-`dev_identity.py` stands in for Cloudflare Access: it signs a token for that email and
+`dev_identity.py` stands in for Google sign-in: it signs a token for that email and
 serves the certs that verify it, so the Worker checks identity locally exactly as it
 does in production.
 
 ## Deployed configuration
 
-The Worker reads two secrets, set with `pnpm exec wrangler secret put <name>`:
+Sign-in needs a Google OAuth client of type "Web application", with the app's address
+as an authorised JavaScript origin. Its client ID is public, and goes in both
+`wrangler.toml` (`GOOGLE_CLIENT_ID`) and `frontend/src/GoogleSignIn.tsx`.
 
-| Secret | Value |
-| --- | --- |
-| `ACCESS_ISSUER` | The Access team domain, `https://<team>.cloudflareaccess.com` |
-| `ACCESS_AUDIENCE` | The Access application's audience (AUD) tag |
+Anyone can open the app's address, but the API answers only signed-in users listed in
+the database. A sign-in lasts an hour, the lifetime of Google's token.
 
 Users come from a 1Password secret holding a JSON list of `email`, `displayName` and
 `role` (`admin` or `member`). Rerun this after changing it; users dropped from the list

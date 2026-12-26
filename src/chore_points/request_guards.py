@@ -14,7 +14,7 @@ _API_HEADERS: Final = {
 
 
 def require_same_origin_json(request: Request) -> None:
-    """Block cross-site writes, which the browser would send with the Access cookie.
+    """Refuse writes that do not come from this app's own pages.
 
     Raises:
         HTTPException: 403 for a foreign or missing `Origin`, 415 for a content type

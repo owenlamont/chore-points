@@ -2,22 +2,22 @@ import react from "@vitejs/plugin-react";
 import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 
-export default defineConfig(({ mode }) => ({
-	plugins: [react()],
-	server: {
-		proxy: {
-			"/api": {
-				target: "http://localhost:8787",
-				headers: {
-					"Cf-Access-Jwt-Assertion":
-						loadEnv(mode, import.meta.dirname, "DEV_").DEV_ACCESS_TOKEN ?? "",
+export default defineConfig(({ mode }) => {
+	const devToken = loadEnv(mode, import.meta.dirname, "DEV_").DEV_ID_TOKEN;
+	return {
+		plugins: [react()],
+		server: {
+			proxy: {
+				"/api": {
+					target: "http://localhost:8787",
+					headers: devToken ? { Authorization: `Bearer ${devToken}` } : {},
 				},
 			},
 		},
-	},
-	test: {
-		environment: "happy-dom",
-		restoreMocks: true,
-		coverage: { provider: "v8", include: ["src/**"] },
-	},
-}));
+		test: {
+			environment: "happy-dom",
+			restoreMocks: true,
+			coverage: { provider: "v8", include: ["src/**"] },
+		},
+	};
+});

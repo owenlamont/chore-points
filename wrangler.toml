@@ -4,9 +4,12 @@ main = "src/worker.py"
 compatibility_date = "2026-12-21"
 compatibility_flags = ["python_workers"]
 
-# Off until Cloudflare Access protects these hostnames: a public URL would bypass it.
-workers_dev = false
+workers_dev = true
 preview_urls = false
+
+[vars]
+GOOGLE_CLIENT_ID = "1003628082166-vf9grmcsq66ok185v62m0jnuqmb7ttfa.apps.googleusercontent.com"
+GOOGLE_CERTS_URL = "https://www.googleapis.com/oauth2/v3/certs"
 
 [assets]
 directory = "./frontend/dist"

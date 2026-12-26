@@ -37,8 +37,8 @@ class Env(Protocol):
     """The bindings and variables the Worker runtime attaches to each request."""
 
     DB: Database
-    ACCESS_ISSUER: str
-    ACCESS_AUDIENCE: str
+    GOOGLE_CLIENT_ID: str
+    GOOGLE_CERTS_URL: str
 
 
 def request_env(request: Request) -> Env:

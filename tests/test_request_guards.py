@@ -37,7 +37,7 @@ def test_writes_need_a_matching_origin_and_a_json_body(
         "/api/probe",
         content="{}",
         headers={
-            "Cf-Access-Jwt-Assertion": make_token(),
+            "Authorization": f"Bearer {make_token()}",
             "Origin": origin,
             "Content-Type": content_type,
         },

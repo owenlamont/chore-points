@@ -41,19 +41,43 @@ export class ApiError extends Error {
 	}
 }
 
+const TOKEN_KEY = "googleIdToken";
+
+export function readToken(): string | null {
+	return sessionStorage.getItem(TOKEN_KEY);
+}
+
+export function storeToken(token: string): void {
+	sessionStorage.setItem(TOKEN_KEY, token);
+}
+
+export function clearToken(): void {
+	sessionStorage.removeItem(TOKEN_KEY);
+}
+
+/** Emits "signed-out" when the API rejects the token on any request. */
+export const sessionEvents = new EventTarget();
+
 async function request<TOutput>(
 	path: string,
 	schema: v.GenericSchema<unknown, TOutput>,
 	write?: { method: "POST" | "PUT" | "PATCH"; body: unknown },
 ): Promise<TOutput> {
+	const authorization = { Authorization: `Bearer ${readToken() ?? ""}` };
 	const response = await fetch(
 		path,
-		write && {
-			method: write.method,
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(write.body),
-		},
+		write
+			? {
+					method: write.method,
+					headers: { ...authorization, "Content-Type": "application/json" },
+					body: JSON.stringify(write.body),
+				}
+			: { headers: authorization },
 	);
+	if (response.status === 401) {
+		clearToken();
+		sessionEvents.dispatchEvent(new Event("signed-out"));
+	}
 	if (!response.ok) {
 		throw new ApiError(response.status);
 	}
