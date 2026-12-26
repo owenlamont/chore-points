@@ -12,7 +12,8 @@ declare const google: {
 	};
 };
 
-const CLIENT_ID = "unset.apps.googleusercontent.com";
+const CLIENT_ID =
+	"1003628082166-vf9grmcsq66ok185v62m0jnuqmb7ttfa.apps.googleusercontent.com";
 
 export function GoogleSignIn({
 	onToken,
