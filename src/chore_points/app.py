@@ -1,5 +1,6 @@
 from fastapi import Depends, FastAPI
 
+from chore_points import admin
 from chore_points.identity import (
     current_user,
     CurrentUser,
@@ -26,6 +27,8 @@ def create_app(fetch_certs: FetchCerts) -> FastAPI:
     )
     app.state.signing_keys = SigningKeys(fetch_certs)
     app.middleware("http")(add_security_headers)
+
+    app.include_router(admin.router)
 
     @app.get("/api/me")
     async def me(user: CurrentUser) -> User:

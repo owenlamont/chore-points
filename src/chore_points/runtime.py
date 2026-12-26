@@ -1,10 +1,15 @@
-from typing import Annotated, Protocol
+from collections.abc import Sequence
+from typing import Annotated, Protocol, TypedDict
 
 from fastapi import Depends, Request
 
 
 type SQLValue = str | int | float | None
 type Row = dict[str, SQLValue]
+
+
+class QueryResult(TypedDict):
+    results: list[Row]
 
 
 class Statement(Protocol):
@@ -14,12 +19,18 @@ class Statement(Protocol):
     async def first(self) -> Row | None:
         """Run the statement and return its first row."""
 
+    async def all(self) -> QueryResult:
+        """Run the statement and return every row."""
+
 
 class Database(Protocol):
     """The subset of the D1 binding this app uses."""
 
     def prepare(self, query: str) -> Statement:
         """Prepare one SQL statement."""
+
+    async def batch(self, statements: Sequence[Statement]) -> list[QueryResult]:
+        """Run the statements in one transaction, rolling all of them back on error."""
 
 
 class Env(Protocol):

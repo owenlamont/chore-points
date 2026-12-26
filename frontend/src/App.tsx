@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AdminScreen } from "./AdminScreen";
 import { ApiError, fetchCurrentUser, type User } from "./api";
 
 type Session =
@@ -40,6 +41,9 @@ export function App() {
 		<main>
 			<h1>Chore Points</h1>
 			<p>{describe(session)}</p>
+			{session.state === "signed-in" && session.user.role === "admin" && (
+				<AdminScreen />
+			)}
 		</main>
 	);
 }

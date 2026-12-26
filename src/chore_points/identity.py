@@ -5,9 +5,9 @@ from typing import Annotated, Final
 
 from fastapi import Depends, HTTPException, Request, status
 import jwt
-from pydantic import BaseModel, ConfigDict
-from pydantic.alias_generators import to_camel
+from pydantic import BaseModel
 
+from chore_points.api_model import APIModel
 from chore_points.runtime import RequestEnv
 
 
@@ -22,15 +22,7 @@ class Role(StrEnum):
     MEMBER = "member"
 
 
-class User(BaseModel):
-    model_config = ConfigDict(
-        frozen=True,
-        extra="forbid",
-        alias_generator=to_camel,
-        populate_by_name=True,
-        serialize_by_alias=True,
-    )
-
+class User(APIModel):
     id: int
     display_name: str
     role: Role

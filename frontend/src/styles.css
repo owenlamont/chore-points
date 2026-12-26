@@ -1,0 +1,205 @@
+:root {
+	--enamel: #dfeee9;
+	--paper: #ffffff;
+	--ink: #17352f;
+	--quiet: #4a665f;
+	--pine: #1c6b57;
+	--sticker: #ffcb2e;
+	color: var(--ink);
+	background: var(--enamel);
+	font-family:
+		ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", Nunito,
+		"Trebuchet MS", sans-serif;
+	line-height: 1.45;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+}
+
+main {
+	max-width: 64rem;
+	margin: 0 auto;
+	padding: 1.25rem 1rem 3rem;
+}
+
+h1,
+h2,
+h3,
+p,
+ul {
+	margin: 0;
+}
+
+h1 {
+	font-size: 2.25rem;
+	line-height: 1.1;
+}
+
+h2 {
+	font-size: 1.35rem;
+}
+
+h3 {
+	padding: 1.25rem 0 0.4rem;
+	font-size: 1rem;
+	color: var(--quiet);
+}
+
+.admin,
+.tools,
+form {
+	display: grid;
+	gap: 1rem;
+	align-content: start;
+}
+
+.admin {
+	gap: 2rem;
+	margin-top: 1.5rem;
+}
+
+.chart ul {
+	padding: 0;
+	list-style: none;
+	background: var(--paper);
+	border-radius: 0.5rem;
+}
+
+.chart li {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 0.5rem 0.9rem;
+	align-items: center;
+	padding: 0.75rem;
+}
+
+.chart li + li {
+	border-top: 2px solid var(--enamel);
+}
+
+.chart li > :last-child {
+	grid-column: 2;
+}
+
+.chore {
+	display: grid;
+	overflow-wrap: anywhere;
+}
+
+.chore span {
+	color: var(--quiet);
+}
+
+.sticker {
+	display: grid;
+	place-content: center;
+	min-width: 3.25rem;
+	height: 3.25rem;
+	padding: 0 0.5rem;
+	border-radius: 2rem;
+	background: var(--sticker);
+	font-size: 1.35rem;
+	font-weight: 800;
+	transform: rotate(-7deg);
+}
+
+.chart li:nth-child(even) .sticker {
+	transform: rotate(5deg);
+}
+
+form {
+	padding: 1.25rem 1rem;
+	background: var(--paper);
+	border-radius: 0.5rem;
+}
+
+label {
+	display: grid;
+	gap: 0.25rem;
+	font-weight: 600;
+}
+
+.pair {
+	display: grid;
+	grid-template-columns: 1fr 1.6fr;
+	gap: 1rem;
+}
+
+.check {
+	display: flex;
+	gap: 0.6rem;
+	align-items: center;
+	font-weight: 400;
+}
+
+.check input {
+	width: 1.4rem;
+	min-height: 1.4rem;
+}
+
+input,
+select,
+button {
+	width: 100%;
+	min-width: 0;
+	min-height: 2.75rem;
+	padding: 0 0.7rem;
+	border: 2px solid var(--quiet);
+	border-radius: 0.4rem;
+	color: inherit;
+	background: var(--paper);
+	font: inherit;
+	font-weight: 400;
+}
+
+button {
+	border-color: var(--pine);
+	background: var(--pine);
+	color: var(--paper);
+	font-weight: 700;
+	cursor: pointer;
+}
+
+button:disabled {
+	opacity: 0.6;
+	cursor: progress;
+}
+
+:focus-visible {
+	outline: 3px solid var(--ink);
+	outline-offset: 2px;
+}
+
+[role="status"]:empty {
+	display: none;
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+@media (min-width: 50rem) {
+	.admin {
+		grid-template-columns: 1fr 20rem;
+	}
+
+	.chart li {
+		grid-template-columns: auto 1fr 11rem;
+	}
+
+	.chart li > :last-child {
+		grid-column: 3;
+	}
+}
