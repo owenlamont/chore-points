@@ -1,8 +1,26 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 
-afterEach(cleanup);
+type GoogleOptions = {
+	callback: (response: { credential: string }) => void;
+};
+
+const initialize = vi.fn<(options: GoogleOptions) => void>();
+const renderButton = vi.fn();
+
+beforeEach(() => {
+	sessionStorage.clear();
+	vi.stubGlobal("google", { accounts: { id: { initialize, renderButton } } });
+	vi.spyOn(document.head, "append").mockImplementation((script) => {
+		queueMicrotask(() => fireEvent.load(script as HTMLScriptElement));
+	});
+});
+
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+});
 
 test.each([
 	{
@@ -16,8 +34,13 @@ test.each([
 		message: /isn't set up here/,
 	},
 	{
-		name: "an expired session",
+		name: "a visitor without a valid token",
 		response: new Response(null, { status: 401 }),
+		message: /Sign in to see/,
+	},
+	{
+		name: "a failing API",
+		response: new Response(null, { status: 500 }),
 		message: /Reload the page/,
 	},
 	{
@@ -31,4 +54,23 @@ test.each([
 	render(<App />);
 
 	expect(await screen.findByText(message)).toBeTruthy();
+});
+
+test("signing in sends Google's token, and signing out forgets it", async () => {
+	const sentTokens: (string | null)[] = [];
+	vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+		const token = new Headers(init?.headers).get("Authorization");
+		sentTokens.push(token);
+		return token === "Bearer google-token"
+			? Response.json({ id: 1, displayName: "Sam", role: "member" })
+			: new Response(null, { status: 401 });
+	});
+	render(<App />);
+	await vi.waitFor(() => expect(renderButton).toHaveBeenCalled());
+
+	initialize.mock.lastCall?.[0].callback({ credential: "google-token" });
+	fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+
+	expect(await screen.findByText(/Sign in to see/)).toBeTruthy();
+	expect(sentTokens.at(-1)).not.toContain("google-token");
 });

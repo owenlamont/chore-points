@@ -8,7 +8,7 @@ chore-points is a household chore tracker. Admins assign one-off and recurring c
 to members, members submit completed chores, admins approve them for points, and
 members cash points in for money at a configurable rate. It runs as one Cloudflare
 Python Worker (FastAPI) that serves a React frontend from Workers Static Assets, with
-state in D1 and sign-in through Cloudflare Access.
+state in D1 and sign-in through Google.
 
 ## Keep Household Details Out Of The Repo
 
@@ -33,8 +33,8 @@ Cloudflare dashboard and the owner's 1Password; the repo carries only placeholde
   tests can run without the Workers runtime.
 - `migrations/` – D1 schema changes, applied in filename order by
   `wrangler d1 migrations`. Never edit one that has been merged; add another.
-- `scripts/` – Operator tools: seed users from 1Password, and stand in for Cloudflare
-  Access locally.
+- `scripts/` – Operator tools: seed users from 1Password, and stand in for Google
+  sign-in locally.
 - `tests/` – Pytest suite mirroring `src/chore_points/`.
 - `frontend/` – Vite + React + TypeScript app, built to `frontend/dist/`.
 - `wrangler.toml` – Worker, assets and binding configuration.
@@ -63,8 +63,8 @@ Cloudflare dashboard and the owner's 1Password; the repo carries only placeholde
 
 ## Security Invariants
 
-- Every route sits behind `create_app`'s global dependencies: a verified Access token
-  for a known user, and same-origin JSON for writes. Never add a route outside them.
+- Every route sits behind `create_app`'s global dependencies: a verified Google ID
+  token for a known user, and same-origin JSON for writes. Never add a route outside them.
 - Take identity and role from `CurrentUser`, never from request data.
 - Never add an authentication bypass for development; use `scripts/dev_identity.py`.
 

@@ -54,7 +54,7 @@ class WebCryptoRS256(Algorithm):
 
 
 async def fetch_certs(url: str) -> bytes:
-    """Download the Access certs document.
+    """Download the signing certs document.
 
     Returns:
         The raw JSON body.

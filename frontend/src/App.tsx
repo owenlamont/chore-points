@@ -1,9 +1,18 @@
-import { useEffect, useState } from "react";
-import { ApiError, fetchCurrentUser, type User } from "./api";
+import { useCallback, useEffect, useState } from "react";
+import {
+	ApiError,
+	clearToken,
+	fetchCurrentUser,
+	readToken,
+	storeToken,
+	type User,
+} from "./api";
+import { GoogleSignIn } from "./GoogleSignIn";
 
 type Session =
 	| { state: "loading" }
 	| { state: "signed-in"; user: User }
+	| { state: "signed-out" }
 	| { state: "refused" }
 	| { state: "failed" };
 
@@ -13,33 +22,64 @@ function describe(session: Session): string {
 			return "Loading…";
 		case "signed-in":
 			return `Signed in as ${session.user.displayName}`;
+		case "signed-out":
+			return "Sign in to see your chores.";
 		case "refused":
-			return "This account isn't set up here. Ask an admin to add you.";
+			return "This account isn't set up here. Ask an admin to add you, or use another account.";
 		case "failed":
-			return "Couldn't load your account. Reload the page to sign in again.";
+			return "Couldn't load your account. Reload the page to try again.";
+	}
+}
+
+function sessionAfter(error: unknown): Session {
+	const status = error instanceof ApiError ? error.status : null;
+	switch (status) {
+		case 401:
+			return { state: "signed-out" };
+		case 403:
+			return { state: "refused" };
+		default:
+			return { state: "failed" };
 	}
 }
 
 export function App() {
+	const [token, setToken] = useState(readToken);
 	const [session, setSession] = useState<Session>({ state: "loading" });
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new token means a new session
 	useEffect(() => {
 		let current = true;
 		fetchCurrentUser()
 			.then((user) => current && setSession({ state: "signed-in", user }))
-			.catch((error: unknown) => {
-				const refused = error instanceof ApiError && error.status === 403;
-				return current && setSession({ state: refused ? "refused" : "failed" });
-			});
+			.catch((error: unknown) => current && setSession(sessionAfter(error)));
 		return () => {
 			current = false;
 		};
+	}, [token]);
+
+	const signIn = useCallback((newToken: string) => {
+		storeToken(newToken);
+		setToken(newToken);
 	}, []);
+
+	function signOut() {
+		clearToken();
+		setToken(null);
+	}
 
 	return (
 		<main>
 			<h1>Chore Points</h1>
 			<p>{describe(session)}</p>
+			{session.state === "signed-in" && (
+				<button type="button" onClick={signOut}>
+					Sign out
+				</button>
+			)}
+			{(session.state === "signed-out" || session.state === "refused") && (
+				<GoogleSignIn onToken={signIn} />
+			)}
 		</main>
 	);
 }

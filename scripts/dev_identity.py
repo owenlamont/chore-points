@@ -1,4 +1,4 @@
-"""Stand in for Cloudflare Access during local development.
+"""Stand in for Google sign-in during local development.
 
 Writes a signed token for the Vite proxy and matching Worker variables, then serves the
 signing certs until interrupted. Start it before `pywrangler dev` and the Vite server.
@@ -18,8 +18,8 @@ from pydantic_core import to_json
 
 
 _PORT: Final = 8788
-_ISSUER: Final = f"http://localhost:{_PORT}"
-_AUDIENCE: Final = "local-development"
+_CERTS_URL: Final = f"http://localhost:{_PORT}"
+_CLIENT_ID: Final = "local-development"
 _KEY_ID: Final = "local-development"
 _TOKEN_LIFETIME_SECONDS: Final = 24 * 60 * 60
 _ROOT: Final = Path(__file__).parent.parent
@@ -33,10 +33,11 @@ def main() -> None:
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     token = jwt.encode(
         {
-            "aud": [_AUDIENCE],
+            "aud": _CLIENT_ID,
             "email": email,
+            "email_verified": True,
             "exp": int(time.time()) + _TOKEN_LIFETIME_SECONDS,
-            "iss": _ISSUER,
+            "iss": "https://accounts.google.com",
         },
         key,
         algorithm="RS256",
@@ -45,10 +46,11 @@ def main() -> None:
     public_key = RSAAlgorithm.to_jwk(key.public_key(), as_dict=True)
     certs = to_json({"keys": [public_key | {"kid": _KEY_ID}]})
     (_ROOT / ".dev.vars").write_text(
-        f"ACCESS_ISSUER={_ISSUER}\nACCESS_AUDIENCE={_AUDIENCE}\n", encoding="utf-8"
+        f"GOOGLE_CLIENT_ID={_CLIENT_ID}\nGOOGLE_CERTS_URL={_CERTS_URL}\n",
+        encoding="utf-8",
     )
     (_ROOT / "frontend/.env.development.local").write_text(
-        f"DEV_ACCESS_TOKEN={token}\n", encoding="utf-8"
+        f"DEV_ID_TOKEN={token}\n", encoding="utf-8"
     )
 
     class CertsHandler(BaseHTTPRequestHandler):
@@ -58,7 +60,7 @@ def main() -> None:
             self.end_headers()
             self.wfile.write(certs)
 
-    print(f"Serving {_ISSUER} as {email}; press Ctrl+C to stop")
+    print(f"Serving {_CERTS_URL} as {email}; press Ctrl+C to stop")
     HTTPServer(("localhost", _PORT), CertsHandler).serve_forever()
 
 

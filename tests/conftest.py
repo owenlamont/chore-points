@@ -16,8 +16,8 @@ from chore_points.app import create_app
 from chore_points.runtime import Row, SQLValue
 
 
-ISSUER: Final = "https://household.cloudflareaccess.com"
-AUDIENCE: Final = "test-audience"
+CLIENT_ID: Final = "test-client"
+CERTS_URL: Final = "https://certs.example.com"
 ADMIN_EMAIL: Final = "admin@example.com"
 MEMBER_EMAIL: Final = "member@example.com"
 YEAR_2000: Final = 946_684_800
@@ -52,8 +52,8 @@ class SQLiteDatabase:
 @dataclass(frozen=True, slots=True)
 class FakeEnv:
     DB: SQLiteDatabase
-    ACCESS_ISSUER: str = ISSUER
-    ACCESS_AUDIENCE: str = AUDIENCE
+    GOOGLE_CLIENT_ID: str = CLIENT_ID
+    GOOGLE_CERTS_URL: str = CERTS_URL
 
 
 @dataclass(slots=True)
@@ -114,10 +114,11 @@ def make_token(signing_key: rsa.RSAPrivateKey) -> Callable[..., str]:
         **claims: str | int | list[str] | None,
     ) -> str:
         payload = {
-            "aud": [AUDIENCE],
+            "aud": CLIENT_ID,
             "email": MEMBER_EMAIL,
+            "email_verified": True,
             "exp": YEAR_2100,
-            "iss": ISSUER,
+            "iss": "https://accounts.google.com",
         } | claims
         return jwt.encode(
             {name: value for name, value in payload.items() if value is not None},

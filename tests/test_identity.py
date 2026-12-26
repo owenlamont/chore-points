@@ -1,6 +1,6 @@
 from collections.abc import Callable
 
-from conftest import ADMIN_EMAIL, CertsEndpoint, YEAR_2000, YEAR_2100
+from conftest import ADMIN_EMAIL, CERTS_URL, CertsEndpoint, YEAR_2000, YEAR_2100
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 import jwt
@@ -12,7 +12,7 @@ type MakeToken = Callable[..., str]
 
 
 def _get_me(client: TestClient, token: str) -> int:
-    response = client.get("/api/me", headers={"Cf-Access-Jwt-Assertion": token})
+    response = client.get("/api/me", headers={"Authorization": f"Bearer {token}"})
     return response.status_code
 
 
@@ -21,7 +21,7 @@ def test_known_user_is_resolved_from_the_token_email(
 ) -> None:
     token = make_token(email=ADMIN_EMAIL.title())
 
-    response = anonymous.get("/api/me", headers={"Cf-Access-Jwt-Assertion": token})
+    response = anonymous.get("/api/me", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 200
     assert response.json() == {"id": 1, "displayName": "Admin", "role": "admin"}
@@ -30,12 +30,14 @@ def test_known_user_is_resolved_from_the_token_email(
 @pytest.mark.parametrize(
     "claims",
     [
-        pytest.param({"aud": ["another-app"]}, id="another application's audience"),
+        pytest.param({"aud": "another-app"}, id="another application's audience"),
         pytest.param({"iss": "https://evil.example.com"}, id="foreign issuer"),
         pytest.param({"exp": YEAR_2000}, id="expired"),
         pytest.param({"nbf": YEAR_2100}, id="not valid yet"),
         pytest.param({"exp": None}, id="no expiry"),
-        pytest.param({"email": None}, id="service token without an email"),
+        pytest.param({"email": None}, id="no email"),
+        pytest.param({"email_verified": False}, id="unverified email"),
+        pytest.param({"email_verified": None}, id="unknown email verification"),
         pytest.param({"key_id": "unpublished"}, id="unpublished signing key"),
     ],
 )
@@ -43,6 +45,12 @@ def test_token_with_wrong_claims_is_unauthorised(
     anonymous: TestClient, make_token: MakeToken, claims: dict[str, str | int]
 ) -> None:
     assert _get_me(anonymous, make_token(**claims)) == 401
+
+
+def test_issuer_without_a_scheme_is_accepted(
+    anonymous: TestClient, make_token: MakeToken
+) -> None:
+    assert _get_me(anonymous, make_token(iss="accounts.google.com")) == 200
 
 
 def test_token_signed_by_another_key_is_unauthorised(
@@ -80,9 +88,7 @@ def test_signing_keys_are_fetched_once_while_fresh(
     _get_me(anonymous, make_token())
     _get_me(anonymous, make_token())
 
-    assert certs.requested_urls == [
-        "https://household.cloudflareaccess.com/cdn-cgi/access/certs"
-    ]
+    assert certs.requested_urls == [CERTS_URL]
 
 
 def test_rotated_signing_key_is_picked_up(

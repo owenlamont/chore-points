@@ -27,8 +27,24 @@ function isUser(value: unknown): value is User {
 	);
 }
 
+const TOKEN_KEY = "googleIdToken";
+
+export function readToken(): string | null {
+	return sessionStorage.getItem(TOKEN_KEY);
+}
+
+export function storeToken(token: string): void {
+	sessionStorage.setItem(TOKEN_KEY, token);
+}
+
+export function clearToken(): void {
+	sessionStorage.removeItem(TOKEN_KEY);
+}
+
 export async function fetchCurrentUser(): Promise<User> {
-	const response = await fetch("/api/me");
+	const response = await fetch("/api/me", {
+		headers: { Authorization: `Bearer ${readToken() ?? ""}` },
+	});
 	if (!response.ok) {
 		throw new ApiError(response.status);
 	}

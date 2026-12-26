@@ -14,7 +14,7 @@ def create_app(fetch_certs: FetchCerts) -> FastAPI:
     """Build the API, where every route requires a verified household user.
 
     Args:
-        fetch_certs: Returns the body of the Access certs document at the given URL.
+        fetch_certs: Returns the body of the signing certs document at the given URL.
 
     Returns:
         The ASGI application.
