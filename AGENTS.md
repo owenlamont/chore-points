@@ -43,6 +43,8 @@ Cloudflare dashboard and the owner's 1Password; the repo carries only placeholde
 - `package.json` / `pnpm-workspace.yaml` / `pnpm-lock.yaml` – pnpm workspace pinning
   wrangler at the root and holding `frontend/`.
 - `mise.toml` – Node, pnpm, uv and prek versions, with a 7-day minimum release age.
+- `.github/workflows/deploy.yml` – Migrates D1 and deploys the Worker on each push to
+  `main`. Migrations run first, so each must work with the Worker already deployed.
 - `.github/workflows/update.yml` – Weekly PR bumping every pin to the newest release
   past the cooldown; Dependabot does the same for Action SHAs. Never bump pins by hand.
 - `prek.toml`, `ruff.toml`, `ty.toml`, `biome.json`, `frontend/.oxlintrc.json`,
