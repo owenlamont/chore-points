@@ -1,6 +1,6 @@
 from fastapi import Depends, FastAPI
 
-from chore_points import admin
+from chore_points import admin, member
 from chore_points.identity import (
     current_user,
     CurrentUser,
@@ -29,6 +29,7 @@ def create_app(fetch_certs: FetchCerts) -> FastAPI:
     app.middleware("http")(add_security_headers)
 
     app.include_router(admin.router)
+    app.include_router(member.router)
 
     @app.get("/api/me")
     async def me(user: CurrentUser) -> User:

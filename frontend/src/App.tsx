@@ -10,6 +10,7 @@ import {
 	type User,
 } from "./api";
 import { GoogleSignIn } from "./GoogleSignIn";
+import { MemberScreen } from "./MemberScreen";
 
 type Session =
 	| { state: "loading" }
@@ -85,13 +86,13 @@ export function App() {
 					Sign out
 				</button>
 			)}
-			{session.state === "signed-in" && session.user.role === "admin" && (
-				<AdminScreen />
-			)}
+			{session.state === "signed-in" &&
+				(session.user.role === "admin" ? <AdminScreen /> : <MemberScreen />)}
 			{(session.state === "signed-out" || session.state === "refused") && (
 				<GoogleSignIn onToken={signIn} />
 			)}
 			<footer>
+				<a href="/privacy">Privacy</a>
 				<a href="/third-party-licences.txt">Third-party licences</a>
 			</footer>
 		</main>
