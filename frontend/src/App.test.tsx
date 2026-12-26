@@ -117,16 +117,15 @@ test("signing in sends Google's token, and signing out forgets it", async () => 
 	expect(sentTokens.at(-1)).not.toContain("google-token");
 });
 
-test("links to the third-party licences", () => {
+test.each([
+	{ name: "Privacy", href: "/privacy" },
+	{ name: "Third-party licences", href: "/third-party-licences.txt" },
+])("links to $name", ({ name, href }) => {
 	vi.spyOn(globalThis, "fetch").mockResolvedValue(
 		Response.json({ id: 1, displayName: "Sam", role: "member" }),
 	);
 
 	render(<App />);
 
-	expect(
-		screen
-			.getByRole("link", { name: "Third-party licences" })
-			.getAttribute("href"),
-	).toBe("/third-party-licences.txt");
+	expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(href);
 });
