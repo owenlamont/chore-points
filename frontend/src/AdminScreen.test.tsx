@@ -36,6 +36,7 @@ beforeEach(() => {
 				{ ...bins, id: 2, title: "Sweep", status: "submitted", templateId: 1 },
 			]),
 		"GET /api/admin/settings": () => Response.json({ centsPerPoint: 10 }),
+		"GET /api/admin/cash-outs": () => Response.json([]),
 	};
 	vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
 		const route = `${init?.method ?? "GET"} ${path}`;
@@ -189,4 +190,56 @@ test("says so when the chores can't be loaded", async () => {
 	render(<AdminScreen />);
 
 	await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+});
+
+test.each([
+	{ decision: "Approve", route: "approve", status: "approved" },
+	{ decision: "Reject", route: "reject", status: "rejected" },
+])("$decision settles a submitted chore", async (settlement) => {
+	const { decision, route, status } = settlement;
+	answers[`POST /api/admin/chores/2/${route}`] = () =>
+		Response.json({ ...bins, id: 2, title: "Sweep", status });
+	render(<AdminScreen />);
+
+	fireEvent.click(
+		await screen.findByRole("button", { name: `${decision} “Sweep”` }),
+	);
+
+	expect(await screen.findByText(/pproved: “Sweep”/)).toBeTruthy();
+	expect(screen.queryByRole("button", { name: /“Sweep”/ })).toBeNull();
+});
+
+test("keeps a submitted chore waiting when approval fails", async () => {
+	render(<AdminScreen />);
+
+	fireEvent.click(await screen.findByRole("button", { name: /Approve/ }));
+
+	expect(await screen.findByText(/Couldn't update “Sweep”/)).toBeTruthy();
+	expect(screen.getByRole("button", { name: /Approve/ })).toBeTruthy();
+});
+
+test("marks one cash-out as paid", async () => {
+	const request = {
+		id: 1,
+		points: 30,
+		centsPerPoint: 10,
+		paid: false,
+		memberName: "Sam",
+	};
+	answers["GET /api/admin/cash-outs"] = () =>
+		Response.json([request, { ...request, id: 2, memberName: "Alex" }]);
+	answers["POST /api/admin/cash-outs/1/pay"] = () =>
+		Response.json({ ...request, paid: true });
+	render(<AdminScreen />);
+
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Mark Sam's $3.00 as paid" }),
+	);
+
+	expect(await screen.findByText(/Marked Sam's cash-out as paid/)).toBeTruthy();
+	expect(screen.getByText(/Sam: 30 points for \$3\.00, paid/)).toBeTruthy();
+
+	fireEvent.click(screen.getByRole("button", { name: /Mark Alex's/ }));
+
+	expect(await screen.findByText(/Couldn't mark it as paid/)).toBeTruthy();
 });

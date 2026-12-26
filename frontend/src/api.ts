@@ -17,10 +17,30 @@ const choreSchema = v.object({
 });
 const settingsSchema = v.object({ centsPerPoint: v.number() });
 
+const balanceSchema = v.object({
+	earnedPoints: v.number(),
+	redeemablePoints: v.number(),
+	requestedPoints: v.number(),
+	centsPerPoint: v.number(),
+});
+const cashOutSchema = v.object({
+	id: v.number(),
+	points: v.number(),
+	centsPerPoint: v.number(),
+	paid: v.boolean(),
+});
+const memberCashOutSchema = v.object({
+	...cashOutSchema.entries,
+	memberName: v.string(),
+});
+
 export type User = v.InferOutput<typeof userSchema>;
 export type Member = v.InferOutput<typeof memberSchema>;
 export type Chore = v.InferOutput<typeof choreSchema>;
 export type Settings = v.InferOutput<typeof settingsSchema>;
+export type Balance = v.InferOutput<typeof balanceSchema>;
+export type CashOut = v.InferOutput<typeof cashOutSchema>;
+export type MemberCashOut = v.InferOutput<typeof memberCashOutSchema>;
 export type NewChore = Pick<
 	Chore,
 	"title" | "points" | "assigneeId" | "dueOn"
@@ -106,3 +126,44 @@ export const fetchSettings = () =>
 
 export const updateSettings = (body: Settings) =>
 	request("/api/admin/settings", settingsSchema, { method: "PUT", body });
+
+export const approveChore = (choreId: number) =>
+	request(`/api/admin/chores/${choreId}/approve`, choreSchema, {
+		method: "POST",
+		body: {},
+	});
+
+export const rejectChore = (choreId: number) =>
+	request(`/api/admin/chores/${choreId}/reject`, choreSchema, {
+		method: "POST",
+		body: {},
+	});
+
+export const fetchCashOuts = () =>
+	request("/api/admin/cash-outs", v.array(memberCashOutSchema));
+
+export const payCashOut = (cashOutId: number) =>
+	request(`/api/admin/cash-outs/${cashOutId}/pay`, memberCashOutSchema, {
+		method: "POST",
+		body: {},
+	});
+
+export const fetchOwnChores = () =>
+	request("/api/chores", v.array(choreSchema));
+
+export const submitChore = (choreId: number) =>
+	request(`/api/chores/${choreId}/submit`, choreSchema, {
+		method: "POST",
+		body: {},
+	});
+
+export const fetchBalance = () => request("/api/balance", balanceSchema);
+
+export const fetchOwnCashOuts = () =>
+	request("/api/cash-outs", v.array(cashOutSchema));
+
+export const requestCashOut = (points: number) =>
+	request("/api/cash-outs", cashOutSchema, {
+		method: "POST",
+		body: { points },
+	});

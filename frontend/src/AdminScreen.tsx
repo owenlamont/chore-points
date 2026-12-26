@@ -1,17 +1,25 @@
 import { useEffect, useState } from "react";
 import {
 	type Chore,
+	fetchCashOuts,
 	fetchChores,
 	fetchMembers,
 	fetchSettings,
 	type Member,
+	type MemberCashOut,
 	type Settings,
 } from "./api";
+import { CashOutList } from "./CashOutList";
 import { ChoreChart } from "./ChoreChart";
 import { ChoreForm } from "./ChoreForm";
 import { RateForm } from "./RateForm";
 
-type Household = { members: Member[]; chores: Chore[]; settings: Settings };
+type Household = {
+	members: Member[];
+	chores: Chore[];
+	settings: Settings;
+	cashOuts: MemberCashOut[];
+};
 
 function byDueDate(first: Chore, second: Chore): number {
 	return first.dueOn.localeCompare(second.dueOn) || first.id - second.id;
@@ -24,10 +32,15 @@ export function AdminScreen() {
 
 	useEffect(() => {
 		let current = true;
-		Promise.all([fetchMembers(), fetchChores(), fetchSettings()])
+		Promise.all([
+			fetchMembers(),
+			fetchChores(),
+			fetchSettings(),
+			fetchCashOuts(),
+		])
 			.then(
-				([members, chores, settings]) =>
-					current && setHousehold({ members, chores, settings }),
+				([members, chores, settings, cashOuts]) =>
+					current && setHousehold({ members, chores, settings, cashOuts }),
 			)
 			.catch(() => current && setHousehold("failed"));
 		return () => {
@@ -42,7 +55,7 @@ export function AdminScreen() {
 		return <p role="alert">Couldn't load the chores. Reload the page.</p>;
 	}
 
-	const { members, chores, settings } = household;
+	const { members, chores, settings, cashOuts } = household;
 	const update = (change: (latest: Household) => Partial<Household>) =>
 		setHousehold((latest) =>
 			typeof latest === "string" ? latest : { ...latest, ...change(latest) },
@@ -56,9 +69,19 @@ export function AdminScreen() {
 		}));
 
 	return (
-		<div className="admin">
-			<ChoreChart chores={chores} members={members} onMoved={saveChore} />
+		<div className="columns">
+			<ChoreChart chores={chores} members={members} onChanged={saveChore} />
 			<div className="tools">
+				<CashOutList
+					cashOuts={cashOuts}
+					onPaid={(paid) =>
+						update((latest) => ({
+							cashOuts: latest.cashOuts.map((other) =>
+								other.id === paid.id ? paid : other,
+							),
+						}))
+					}
+				/>
 				<ChoreForm members={members} onCreated={saveChore} />
 				<RateForm
 					settings={settings}

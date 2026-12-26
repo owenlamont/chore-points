@@ -52,7 +52,7 @@ h3 {
 	color: var(--quiet);
 }
 
-.admin,
+.columns,
 .tools,
 form {
 	display: grid;
@@ -60,9 +60,13 @@ form {
 	align-content: start;
 }
 
-.admin {
+.columns {
 	gap: 2rem;
 	margin-top: 1.5rem;
+}
+
+.chart > h2 {
+	margin-bottom: 0.4rem;
 }
 
 .chart ul {
@@ -84,7 +88,7 @@ form {
 	border-top: 2px solid var(--enamel);
 }
 
-.chart li > :last-child {
+.chart li > .chore + * {
 	grid-column: 2;
 }
 
@@ -114,7 +118,9 @@ form {
 	transform: rotate(5deg);
 }
 
-form {
+form,
+.balance,
+.cash-outs {
 	padding: 1.25rem 1rem;
 	background: var(--paper);
 	border-radius: 0.5rem;
@@ -174,8 +180,41 @@ main > p {
 main > button {
 	width: auto;
 	padding: 0 1.25rem;
+}
+
+main > button,
+button.secondary {
 	background: transparent;
 	color: var(--pine);
+}
+
+.decision {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 0.4rem;
+}
+
+.decision span {
+	grid-column: 1 / -1;
+}
+
+.decision button {
+	padding: 0 0.25rem;
+}
+
+.balance strong {
+	font-size: 2.25rem;
+}
+
+.cash-outs ul {
+	padding: 0;
+	list-style: none;
+}
+
+.cash-outs li {
+	display: grid;
+	gap: 0.4rem;
+	padding: 0.75rem 0;
 }
 
 footer {
@@ -210,7 +249,7 @@ button:disabled {
 }
 
 @media (min-width: 50rem) {
-	.admin {
+	.columns {
 		grid-template-columns: 1fr 20rem;
 	}
 
@@ -218,7 +257,7 @@ button:disabled {
 		grid-template-columns: auto 1fr 11rem;
 	}
 
-	.chart li > :last-child {
+	.chart li > .chore + * {
 		grid-column: 3;
 	}
 }
