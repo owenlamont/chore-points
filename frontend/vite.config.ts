@@ -6,6 +6,7 @@ export default defineConfig(({ mode }) => {
 	const devToken = loadEnv(mode, import.meta.dirname, "DEV_").DEV_ID_TOKEN;
 	return {
 		plugins: [react()],
+		build: { license: { fileName: "third-party-licences.txt" } },
 		server: {
 			proxy: {
 				"/api": {
