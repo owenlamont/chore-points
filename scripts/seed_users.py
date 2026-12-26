@@ -9,12 +9,10 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
-from typing import Annotated, Final
+from typing import Annotated, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, TypeAdapter
 from pydantic.alias_generators import to_camel
-
-from chore_points.identity import Role
 
 
 class SeedUser(BaseModel):
@@ -27,7 +25,7 @@ class SeedUser(BaseModel):
         StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^\S+@\S+$"),
     ]
     display_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-    role: Role
+    role: Literal["admin", "member"]
 
 
 _SEED_USERS: Final = TypeAdapter(tuple[SeedUser, ...])

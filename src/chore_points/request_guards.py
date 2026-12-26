@@ -17,8 +17,8 @@ def require_same_origin_json(request: Request) -> None:
     """Block cross-site writes, which the browser would send with the Access cookie.
 
     Raises:
-        HTTPException: 403 for a foreign or missing `Origin`, 415 for a body that is not
-            JSON. Safe methods always pass.
+        HTTPException: 403 for a foreign or missing `Origin`, 415 for a content type
+            that is not JSON. Safe methods always pass.
     """
     if request.method in _SAFE_METHODS:
         return

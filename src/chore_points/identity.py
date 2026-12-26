@@ -61,12 +61,13 @@ class SigningKeys:
         Returns:
             The key, or `None` when Access does not publish it.
         """
-        age_seconds = time.monotonic() - self._fetched_at
+        now = time.monotonic()
+        age_seconds = now - self._fetched_at
         if key_id not in self._keys or age_seconds > _CERTS_MAX_AGE_SECONDS:
             body = await self._fetch_certs(f"{issuer}/cdn-cgi/access/certs")
             certs = _Certs.model_validate_json(body)
             self._keys = {key.kid: key for key in certs.keys}
-            self._fetched_at = time.monotonic()
+            self._fetched_at = now
         return self._keys.get(key_id)
 
 
