@@ -178,6 +178,14 @@ main > button {
 	color: var(--pine);
 }
 
+footer {
+	margin-top: 2rem;
+}
+
+footer a {
+	color: var(--quiet);
+}
+
 button:disabled {
 	opacity: 0.6;
 	cursor: progress;

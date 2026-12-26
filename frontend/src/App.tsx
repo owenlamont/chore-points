@@ -91,6 +91,9 @@ export function App() {
 			{(session.state === "signed-out" || session.state === "refused") && (
 				<GoogleSignIn onToken={signIn} />
 			)}
+			<footer>
+				<a href="/third-party-licences.txt">Third-party licences</a>
+			</footer>
 		</main>
 	);
 }
