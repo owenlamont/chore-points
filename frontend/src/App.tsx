@@ -92,6 +92,7 @@ export function App() {
 				<GoogleSignIn onToken={signIn} />
 			)}
 			<footer>
+				<a href="/privacy">Privacy</a>
 				<a href="/third-party-licences.txt">Third-party licences</a>
 			</footer>
 		</main>
