@@ -20,7 +20,39 @@ pnpm install
 uv run pytest -n logical
 pnpm --dir frontend test
 pnpm build
+```
+
+To run the app, create a user in the local database and start each server in its own
+terminal, in this order:
+
+```sh
+pnpm exec wrangler d1 migrations apply chore-points --local
+pnpm exec wrangler d1 execute chore-points --local --command \
+  "INSERT INTO users (email, display_name, role) VALUES ('a@example.com', 'A', 'admin')"
+uv run python scripts/dev_identity.py a@example.com
 uv run pywrangler dev
+pnpm --dir frontend dev
+```
+
+`dev_identity.py` stands in for Cloudflare Access: it signs a token for that email and
+serves the certs that verify it, so the Worker checks identity locally exactly as it
+does in production.
+
+## Deployed configuration
+
+The Worker reads two secrets, set with `pnpm exec wrangler secret put <name>`:
+
+| Secret | Value |
+| --- | --- |
+| `ACCESS_ISSUER` | The Access team domain, `https://<team>.cloudflareaccess.com` |
+| `ACCESS_AUDIENCE` | The Access application's audience (AUD) tag |
+
+Users come from a 1Password secret holding a JSON list of `email`, `displayName` and
+`role` (`admin` or `member`). Rerun this after changing it; users dropped from the list
+stay in the database:
+
+```sh
+uv run python scripts/seed_users.py op://<vault>/<item>/<field> --remote
 ```
 
 ## Licence

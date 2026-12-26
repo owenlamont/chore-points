@@ -4,32 +4,31 @@ import { App } from "./App";
 
 afterEach(cleanup);
 
-test("shows the API as up when the health check succeeds", async () => {
-	vi.spyOn(globalThis, "fetch").mockResolvedValue(
-		Response.json({ status: "ok" }),
-	);
+test.each([
+	{
+		name: "a known user by name",
+		response: Response.json({ id: 1, displayName: "Sam", role: "member" }),
+		message: "Signed in as Sam",
+	},
+	{
+		name: "an account outside the household",
+		response: new Response(null, { status: 403 }),
+		message: /isn't set up here/,
+	},
+	{
+		name: "an expired session",
+		response: new Response(null, { status: 401 }),
+		message: /Reload the page/,
+	},
+	{
+		name: "an unexpected body",
+		response: Response.json({ id: 1, displayName: "Sam", role: "owner" }),
+		message: /Reload the page/,
+	},
+])("greets $name", async ({ response, message }) => {
+	vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
 
 	render(<App />);
 
-	expect(await screen.findByText("API: up")).toBeTruthy();
-});
-
-test("shows the API as down when the health check fails", async () => {
-	vi.spyOn(globalThis, "fetch").mockResolvedValue(
-		new Response(null, { status: 503 }),
-	);
-
-	render(<App />);
-
-	expect(await screen.findByText("API: down")).toBeTruthy();
-});
-
-test("shows the API as down when the health check returns an unexpected body", async () => {
-	vi.spyOn(globalThis, "fetch").mockResolvedValue(
-		Response.json({ status: "degraded" }),
-	);
-
-	render(<App />);
-
-	expect(await screen.findByText("API: down")).toBeTruthy();
+	expect(await screen.findByText(message)).toBeTruthy();
 });

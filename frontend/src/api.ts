@@ -1,22 +1,40 @@
-export type Health = { status: "ok" };
+export type User = {
+	id: number;
+	displayName: string;
+	role: "admin" | "member";
+};
 
-function isHealth(value: unknown): value is Health {
+export class ApiError extends Error {
+	override name = "ApiError";
+	readonly status: number;
+
+	constructor(status: number) {
+		super(`The API answered with HTTP ${status}`);
+		this.status = status;
+	}
+}
+
+function isUser(value: unknown): value is User {
 	return (
 		typeof value === "object" &&
 		value !== null &&
-		"status" in value &&
-		value.status === "ok"
+		"id" in value &&
+		typeof value.id === "number" &&
+		"displayName" in value &&
+		typeof value.displayName === "string" &&
+		"role" in value &&
+		(value.role === "admin" || value.role === "member")
 	);
 }
 
-export async function fetchHealth(): Promise<Health> {
-	const response = await fetch("/api/health");
+export async function fetchCurrentUser(): Promise<User> {
+	const response = await fetch("/api/me");
 	if (!response.ok) {
-		throw new Error(`Health check failed with HTTP ${response.status}`);
+		throw new ApiError(response.status);
 	}
 	const body: unknown = await response.json();
-	if (!isHealth(body)) {
-		throw new Error("Health check returned an unexpected body");
+	if (!isUser(body)) {
+		throw new Error("The API returned an unexpected user");
 	}
 	return body;
 }

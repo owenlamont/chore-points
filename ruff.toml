@@ -64,6 +64,7 @@ unfixable = [
 ]
 
 [lint.per-file-ignores]
+"scripts/**" = ["S404", "S603"]  # Operator tools that run fixed programs
 "tests/**" = ["D102", "D103", "S101"]
 
 [lint.flake8-pytest-style]

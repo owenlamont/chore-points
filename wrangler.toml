@@ -12,3 +12,8 @@ preview_urls = false
 directory = "./frontend/dist"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "chore-points"
+database_id = "00000000-0000-0000-0000-000000000000"
