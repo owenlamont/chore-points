@@ -11,6 +11,10 @@ preview_urls = false
 GOOGLE_CLIENT_ID = "1003628082166-vf9grmcsq66ok185v62m0jnuqmb7ttfa.apps.googleusercontent.com"
 GOOGLE_CERTS_URL = "https://www.googleapis.com/oauth2/v3/certs"
 
+# Midnight UTC, when the UTC date is also the local date anywhere from UTC to UTC+14.
+[triggers]
+crons = ["0 0 * * *"]
+
 [assets]
 directory = "./frontend/dist"
 not_found_handling = "single-page-application"

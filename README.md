@@ -39,6 +39,17 @@ pnpm --dir frontend dev
 serves the certs that verify it, so the Worker checks identity locally exactly as it
 does in production.
 
+## Recurring chores
+
+A Cron Trigger runs daily at midnight UTC and creates each recurring chore due that UTC
+date. Running it again creates nothing new. Each run logs one JSON line with the number
+created and any template skipped because nobody can take it. To run it against the local
+Worker:
+
+```sh
+curl http://localhost:8787/cdn-cgi/handler/scheduled
+```
+
 ## Deployed configuration
 
 Sign-in needs a Google OAuth client of type "Web application", with the app's address
