@@ -22,6 +22,47 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
+test("opens the chore chart for an admin", async () => {
+	vi.spyOn(globalThis, "fetch").mockImplementation(async (path) =>
+		path === "/api/me"
+			? Response.json({ id: 1, displayName: "Pat", role: "admin" })
+			: new Response(null, { status: 503 }),
+	);
+
+	render(<App />);
+
+	expect(await screen.findByRole("alert")).toBeTruthy();
+});
+
+test("an expired token during an admin's change asks for a new sign-in", async () => {
+	sessionStorage.setItem("googleIdToken", "google-token");
+	const answers: Record<string, unknown> = {
+		"/api/me": { id: 1, displayName: "Pat", role: "admin" },
+		"/api/admin/members": [],
+		"/api/admin/chores": [],
+		"/api/admin/settings": { centsPerPoint: 10 },
+	};
+	const fetchMock = vi
+		.spyOn(globalThis, "fetch")
+		.mockImplementation(async (path, init) =>
+			init?.method === "PUT"
+				? new Response(null, { status: 401 })
+				: Response.json(answers[String(path)]),
+		);
+	render(<App />);
+
+	fireEvent.click(await screen.findByRole("button", { name: /rate/i }));
+
+	expect(await screen.findByText(/Sign in to see/)).toBeTruthy();
+	await vi.waitFor(() => expect(renderButton).toHaveBeenCalled());
+	expect(sessionStorage.getItem("googleIdToken")).toBeNull();
+	for (const [, init] of fetchMock.mock.calls) {
+		expect(new Headers(init?.headers).get("Authorization")).toBe(
+			"Bearer google-token",
+		);
+	}
+});
+
 test.each([
 	{
 		name: "a known user by name",

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
+import { AdminScreen } from "./AdminScreen";
 import {
 	ApiError,
 	clearToken,
 	fetchCurrentUser,
 	readToken,
+	sessionEvents,
 	storeToken,
 	type User,
 } from "./api";
@@ -58,6 +60,12 @@ export function App() {
 		};
 	}, [token]);
 
+	useEffect(() => {
+		const showSignIn = () => setSession({ state: "signed-out" });
+		sessionEvents.addEventListener("signed-out", showSignIn);
+		return () => sessionEvents.removeEventListener("signed-out", showSignIn);
+	}, []);
+
 	const signIn = useCallback((newToken: string) => {
 		storeToken(newToken);
 		setToken(newToken);
@@ -76,6 +84,9 @@ export function App() {
 				<button type="button" onClick={signOut}>
 					Sign out
 				</button>
+			)}
+			{session.state === "signed-in" && session.user.role === "admin" && (
+				<AdminScreen />
 			)}
 			{(session.state === "signed-out" || session.state === "refused") && (
 				<GoogleSignIn onToken={signIn} />

@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 import sqlite3
@@ -13,7 +13,7 @@ from pydantic_core import to_json
 import pytest
 
 from chore_points.app import create_app
-from chore_points.runtime import Row, SQLValue
+from chore_points.runtime import QueryResult, Row, SQLValue
 
 
 CLIENT_ID: Final = "test-client"
@@ -36,9 +36,15 @@ class SQLiteStatement:
             connection=self.connection, query=self.query, values=values
         )
 
+    def rows(self) -> list[Row]:
+        return [dict(row) for row in self.connection.execute(self.query, self.values)]
+
     async def first(self) -> Row | None:
-        row = self.connection.execute(self.query, self.values).fetchone()
-        return None if row is None else dict(row)
+        return next(iter((await self.all())["results"]), None)
+
+    async def all(self) -> QueryResult:
+        with self.connection:
+            return {"results": self.rows()}
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +53,10 @@ class SQLiteDatabase:
 
     def prepare(self, query: str) -> SQLiteStatement:
         return SQLiteStatement(connection=self.connection, query=query)
+
+    async def batch(self, statements: Sequence[SQLiteStatement]) -> list[QueryResult]:
+        with self.connection:
+            return [{"results": statement.rows()} for statement in statements]
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,7 +104,11 @@ def connection() -> Iterator[sqlite3.Connection]:
     with connection:
         connection.executemany(
             "INSERT INTO users (id, email, display_name, role) VALUES (?, ?, ?, ?)",
-            [(1, ADMIN_EMAIL, "Admin", "admin"), (2, MEMBER_EMAIL, "Member", "member")],
+            [
+                (1, ADMIN_EMAIL, "Admin", "admin"),
+                (2, MEMBER_EMAIL, "Member", "member"),
+                (3, "other@example.com", "Other", "member"),
+            ],
         )
     yield connection
     connection.close()
@@ -144,3 +158,30 @@ def anonymous(app: FastAPI, connection: sqlite3.Connection) -> Iterator[TestClie
 
     with TestClient(app_with_env, base_url="https://chores.example.com") as client:
         yield client
+
+
+@pytest.fixture
+def sign_in(
+    anonymous: TestClient, make_token: Callable[..., str]
+) -> Callable[[str], TestClient]:
+    def as_user(email: str) -> TestClient:
+        return TestClient(
+            anonymous.app,
+            base_url=str(anonymous.base_url),
+            headers={
+                "Authorization": f"Bearer {make_token(email=email)}",
+                "Origin": str(anonymous.base_url).rstrip("/"),
+            },
+        )
+
+    return as_user
+
+
+@pytest.fixture
+def admin(sign_in: Callable[[str], TestClient]) -> TestClient:
+    return sign_in(ADMIN_EMAIL)
+
+
+@pytest.fixture
+def member(sign_in: Callable[[str], TestClient]) -> TestClient:
+    return sign_in(MEMBER_EMAIL)

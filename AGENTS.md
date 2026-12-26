@@ -65,6 +65,7 @@ Cloudflare dashboard and the owner's 1Password; the repo carries only placeholde
 
 - Every route sits behind `create_app`'s global dependencies: a verified Google ID
   token for a known user, and same-origin JSON for writes. Never add a route outside them.
+- Admin routes go on `admin.router`, which refuses members.
 - Take identity and role from `CurrentUser`, never from request data.
 - Never add an authentication bypass for development; use `scripts/dev_identity.py`.
 

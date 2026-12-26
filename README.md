@@ -22,13 +22,14 @@ pnpm --dir frontend test
 pnpm build
 ```
 
-To run the app, create a user in the local database and start each server in its own
-terminal, in this order:
+To run the app, create an admin and a member in the local database and start each server
+in its own terminal, in this order:
 
 ```sh
 pnpm exec wrangler d1 migrations apply chore-points --local
 pnpm exec wrangler d1 execute chore-points --local --command \
-  "INSERT INTO users (email, display_name, role) VALUES ('a@example.com', 'A', 'admin')"
+  "INSERT INTO users (email, display_name, role) VALUES
+  ('a@example.com', 'A', 'admin'), ('m@example.com', 'M', 'member')"
 uv run python scripts/dev_identity.py a@example.com
 uv run pywrangler dev
 pnpm --dir frontend dev
