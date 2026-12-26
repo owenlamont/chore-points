@@ -41,6 +41,10 @@ does in production.
 
 ## Deployed configuration
 
+Each push to `main` applies pending D1 migrations, then deploys the Worker. The workflow
+needs two secrets in the `production` GitHub environment: `CLOUDFLARE_ACCOUNT_ID`, and a
+`CLOUDFLARE_API_TOKEN` that can edit only Workers Scripts and D1.
+
 Sign-in needs a Google OAuth client of type "Web application", with the app's address
 as an authorised JavaScript origin. Its client ID is public, and goes in both
 `wrangler.toml` (`GOOGLE_CLIENT_ID`) and `frontend/src/GoogleSignIn.tsx`.
