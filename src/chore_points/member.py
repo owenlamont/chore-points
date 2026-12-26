@@ -10,8 +10,9 @@ from chore_points.runtime import RequestEnv
 
 
 class Balance(APIModel):
-    points: int
-    available_points: int
+    earned_points: int
+    redeemable_points: int
+    requested_points: int
     cents_per_point: int
 
 
@@ -77,12 +78,14 @@ async def read_balance(user: CurrentUser, env: RequestEnv) -> Balance:
     """Add up the signed-in user's points.
 
     Returns:
-        The ledger total, the part no unpaid cash-out has claimed, and today's rate.
+        Points ever earned, those free to cash in, those in unpaid cash-outs, and
+        today's rate.
     """
     row = (
         await env.DB.prepare(
-            "SELECT points, points - requested_points AS available_points, "
-            "cents_per_point FROM balances CROSS JOIN settings WHERE member_id = ?"
+            "SELECT earned_points, points - requested_points AS redeemable_points, "
+            "requested_points, cents_per_point "
+            "FROM balances CROSS JOIN settings WHERE member_id = ?"
         )
         .bind(user.id)
         .first()

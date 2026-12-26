@@ -52,7 +52,7 @@ def test_submitted_chore_waits_for_approval(
     submitted_chore: dict[str, str | int | None], member: TestClient
 ) -> None:
     assert submitted_chore["status"] == "submitted"
-    assert member.get("/api/balance").json()["points"] == 0
+    assert member.get("/api/balance").json()["earnedPoints"] == 0
 
 
 @pytest.mark.usefixtures("chore")
@@ -82,7 +82,7 @@ def test_approval_credits_once_however_often_it_is_sent(
 
     assert first.json()["status"] == "approved"
     assert second.status_code == 409
-    assert member.get("/api/balance").json()["points"] == 50
+    assert member.get("/api/balance").json()["earnedPoints"] == 50
 
 
 @pytest.mark.usefixtures("submitted_chore")
@@ -106,7 +106,7 @@ def test_rejected_chore_credits_nothing_and_can_be_submitted_again(
     rejected = admin.post("/api/admin/chores/1/reject", json={})
 
     assert rejected.json()["status"] == "rejected"
-    assert member.get("/api/balance").json()["points"] == 0
+    assert member.get("/api/balance").json()["earnedPoints"] == 0
     assert member.post("/api/chores/1/submit", json={}).status_code == 200
 
 
@@ -128,7 +128,7 @@ def test_only_submitted_chores_can_be_settled(
 
 
 @pytest.mark.usefixtures("fifty_points")
-def test_requested_points_stay_in_the_balance_but_cannot_be_requested_again(
+def test_requested_points_stay_earned_but_cannot_be_requested_again(
     member: TestClient,
 ) -> None:
     requested = member.post("/api/cash-outs", json={"points": 30})
@@ -137,8 +137,9 @@ def test_requested_points_stay_in_the_balance_but_cannot_be_requested_again(
     assert requested.status_code == 201
     assert too_many.status_code == 409
     assert member.get("/api/balance").json() == {
-        "points": 50,
-        "availablePoints": 20,
+        "earnedPoints": 50,
+        "redeemablePoints": 20,
+        "requestedPoints": 30,
         "centsPerPoint": 1,
     }
     assert member.post("/api/cash-outs", json={"points": 20}).status_code == 201
@@ -171,8 +172,9 @@ def test_paying_a_cash_out_debits_once_however_often_it_is_sent(
     }
     assert second.status_code == 409
     assert member.get("/api/balance").json() == {
-        "points": 20,
-        "availablePoints": 20,
+        "earnedPoints": 50,
+        "redeemablePoints": 20,
+        "requestedPoints": 0,
         "centsPerPoint": 1,
     }
 

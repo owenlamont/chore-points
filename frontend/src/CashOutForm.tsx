@@ -5,8 +5,8 @@ import { formatMoney } from "./labels";
 type Props = { balance: Balance; onRequested: (cashOut: CashOut) => void };
 
 export function CashOutForm({ balance, onRequested }: Props) {
-	const { availablePoints, centsPerPoint } = balance;
-	const [points, setPoints] = useState(String(availablePoints));
+	const { redeemablePoints, centsPerPoint } = balance;
+	const [points, setPoints] = useState(String(redeemablePoints));
 	const [saving, setSaving] = useState(false);
 	const [message, setMessage] = useState("");
 
@@ -16,7 +16,7 @@ export function CashOutForm({ balance, onRequested }: Props) {
 		requestCashOut(Number(points))
 			.then((cashOut) => {
 				onRequested(cashOut);
-				setPoints(String(availablePoints - cashOut.points));
+				setPoints(String(redeemablePoints - cashOut.points));
 				setMessage(
 					`Asked for ${formatMoney(cashOut.points * cashOut.centsPerPoint)}.`,
 				);
@@ -30,7 +30,7 @@ export function CashOutForm({ balance, onRequested }: Props) {
 	return (
 		<form onSubmit={submit}>
 			<h2>Cash in points</h2>
-			{availablePoints === 0 ? (
+			{redeemablePoints === 0 ? (
 				<p>No points to cash in right now.</p>
 			) : (
 				<>
@@ -40,7 +40,7 @@ export function CashOutForm({ balance, onRequested }: Props) {
 							type="number"
 							required
 							min={1}
-							max={availablePoints}
+							max={redeemablePoints}
 							value={points}
 							onChange={(event) => setPoints(event.currentTarget.value)}
 						/>

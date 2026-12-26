@@ -18,8 +18,9 @@ const choreSchema = v.object({
 const settingsSchema = v.object({ centsPerPoint: v.number() });
 
 const balanceSchema = v.object({
-	points: v.number(),
-	availablePoints: v.number(),
+	earnedPoints: v.number(),
+	redeemablePoints: v.number(),
+	requestedPoints: v.number(),
 	centsPerPoint: v.number(),
 });
 const cashOutSchema = v.object({

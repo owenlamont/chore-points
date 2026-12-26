@@ -48,6 +48,12 @@ FROM cash_outs;
 CREATE VIEW balances AS
 SELECT
     id AS member_id,
+    -- Never falls: cashing in lowers `points` only.
+    (
+        SELECT COALESCE(SUM(points), 0)
+        FROM ledger_entries
+        WHERE member_id = users.id AND chore_id IS NOT NULL
+    ) AS earned_points,
     (
         SELECT COALESCE(SUM(points), 0)
         FROM ledger_entries

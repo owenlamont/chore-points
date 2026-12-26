@@ -12,7 +12,12 @@ const bins: Chore = {
 	dueOn: "2026-03-02",
 	status: "open",
 };
-const balance: Balance = { points: 50, availablePoints: 50, centsPerPoint: 10 };
+const balance: Balance = {
+	earnedPoints: 80,
+	redeemablePoints: 50,
+	requestedPoints: 0,
+	centsPerPoint: 10,
+};
 
 let answers: Record<string, () => Response>;
 let writes: { route: string; body: unknown }[];
@@ -63,12 +68,13 @@ test("offers a rejected chore again and says so when that fails", async () => {
 	expect(screen.getByText(/Not approved/)).toBeTruthy();
 });
 
-test("shows the balance in points and money", async () => {
+test("shows redeemable points in money apart from the total earned", async () => {
 	render(<MemberScreen />);
 
 	expect((await screen.findByText("50")).parentElement?.textContent).toBe(
-		"50 worth $5.00",
+		"50 to cash in, worth $5.00",
 	);
+	expect(screen.getByText("80 earned in total")).toBeTruthy();
 });
 
 test("asks for part of the balance and holds those points back", async () => {
@@ -89,7 +95,8 @@ test("asks for part of the balance and holds those points back", async () => {
 	expect(writes).toEqual([
 		{ route: "POST /api/cash-outs", body: { points: 30 } },
 	]);
-	expect(screen.getByText("30 already asked for")).toBeTruthy();
+	expect(screen.getByText("30 waiting to be paid")).toBeTruthy();
+	expect(screen.getByText("80 earned in total")).toBeTruthy();
 	expect(screen.getByText(/30 points for \$3\.00, not paid yet/)).toBeTruthy();
 	expect(points).toHaveProperty("value", "20");
 });
@@ -102,13 +109,13 @@ test("keeps the balance when a cash-out is refused", async () => {
 	);
 
 	expect(await screen.findByText(/Couldn't ask for that/)).toBeTruthy();
-	expect(screen.queryByText(/already asked for/)).toBeNull();
+	expect(screen.queryByText(/waiting to be paid/)).toBeNull();
 });
 
 test("shows an empty account without a cash-out form", async () => {
 	answers["GET /api/chores"] = () => Response.json([]);
 	answers["GET /api/balance"] = () =>
-		Response.json({ ...balance, points: 0, availablePoints: 0 });
+		Response.json({ ...balance, redeemablePoints: 0 });
 	answers["GET /api/cash-outs"] = () =>
 		Response.json([{ id: 1, points: 5, centsPerPoint: 2, paid: true }]);
 	render(<MemberScreen />);

@@ -72,7 +72,8 @@ function AccountView({ loaded }: { loaded: Account }) {
 			cashOuts: [cashOut, ...latest.cashOuts],
 			balance: {
 				...latest.balance,
-				availablePoints: latest.balance.availablePoints - cashOut.points,
+				redeemablePoints: latest.balance.redeemablePoints - cashOut.points,
+				requestedPoints: latest.balance.requestedPoints + cashOut.points,
 			},
 		}));
 
@@ -80,7 +81,6 @@ function AccountView({ loaded }: { loaded: Account }) {
 		status === "open" || status === "rejected";
 	const toDo = chores.filter(isToDo);
 	const handedIn = chores.filter((chore) => !isToDo(chore)).reverse();
-	const claimed = balance.points - balance.availablePoints;
 
 	return (
 		<div className="columns">
@@ -122,10 +122,13 @@ function AccountView({ loaded }: { loaded: Account }) {
 				<section className="balance" aria-labelledby="balance-heading">
 					<h2 id="balance-heading">Your points</h2>
 					<p>
-						<strong>{balance.points}</strong> worth{" "}
-						{formatMoney(balance.points * balance.centsPerPoint)}
+						<strong>{balance.redeemablePoints}</strong> to cash in, worth{" "}
+						{formatMoney(balance.redeemablePoints * balance.centsPerPoint)}
 					</p>
-					{claimed > 0 && <p>{claimed} already asked for</p>}
+					{balance.requestedPoints > 0 && (
+						<p>{balance.requestedPoints} waiting to be paid</p>
+					)}
+					<p>{balance.earnedPoints} earned in total</p>
 				</section>
 				<CashOutForm balance={balance} onRequested={recordRequest} />
 				{cashOuts.length > 0 && (
