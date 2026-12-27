@@ -20,6 +20,7 @@ class ChoreStatus(StrEnum):
     SUBMITTED = "submitted"
     APPROVED = "approved"
     REJECTED = "rejected"
+    EXPIRED = "expired"
 
 
 class Member(APIModel):
@@ -109,7 +110,7 @@ async def list_chores(env: RequestEnv) -> list[Chore]:
     """
     found = await env.DB.prepare(
         "SELECT id, template_id, title, points, assignee_id, due_on, status "
-        "FROM chores ORDER BY due_on, id"
+        "FROM chore_states ORDER BY due_on, id"
     ).all()
     return [Chore.model_validate(row) for row in found["results"]]
 
@@ -189,7 +190,8 @@ async def reassign_chore(
     moved = (
         await env.DB.prepare(
             "UPDATE chores SET assignee_id = users.id FROM users "
-            "WHERE chores.id = ? AND status = 'open' "
+            "WHERE chores.id = (SELECT id FROM chore_states "
+            "WHERE id = ? AND status = 'open') "
             "AND users.id = ? AND role = 'member' "
             "RETURNING id, template_id, title, points, assignee_id, due_on, status"
         )
@@ -199,7 +201,7 @@ async def reassign_chore(
     if moved is not None:
         return Chore.model_validate(moved)
     current = (
-        await env.DB.prepare("SELECT status FROM chores WHERE id = ?")
+        await env.DB.prepare("SELECT status FROM chore_states WHERE id = ?")
         .bind(chore_id)
         .first()
     )

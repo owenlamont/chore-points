@@ -1,9 +1,14 @@
+import asyncio
 from collections.abc import Callable
+from datetime import date
 import sqlite3
 from typing import Final
 
 from fastapi.testclient import TestClient
 import pytest
+
+from chore_points.recurring import create_due_chores
+from chore_points.runtime import Database
 
 
 BINS: Final = {
@@ -36,6 +41,68 @@ def fifty_points(
     admin: TestClient, submitted_chore: dict[str, str | int | None]
 ) -> None:
     admin.post(f"/api/admin/chores/{submitted_chore['id']}/approve", json={})
+
+
+@pytest.fixture
+def weekly_chore(admin: TestClient) -> None:
+    admin.post(
+        "/api/admin/chores",
+        json=BINS | {"recurrence": {"everyDays": 7, "assignmentMode": "fixed"}},
+    )
+
+
+@pytest.fixture
+def start_next_week(database: Database) -> Callable[[], None]:
+    def start() -> None:
+        asyncio.run(create_due_chores(database, date(2026, 3, 9)))
+
+    return start
+
+
+def statuses(client: TestClient, path: str) -> list[str]:
+    return [chore["status"] for chore in client.get(path).json()]
+
+
+@pytest.mark.usefixtures("weekly_chore")
+def test_undone_recurring_chore_expires_when_the_next_is_created(
+    admin: TestClient, member: TestClient, start_next_week: Callable[[], None]
+) -> None:
+    start_next_week()
+
+    assert member.post("/api/chores/1/submit", json={}).status_code == 409
+    moved = admin.patch("/api/admin/chores/1", json={"assigneeId": 3})
+    assert moved.status_code == 409
+    assert statuses(admin, "/api/admin/chores") == ["expired", "open"]
+    assert statuses(member, "/api/chores") == ["expired", "open"]
+    assert member.post("/api/chores/2/submit", json={}).status_code == 200
+
+
+@pytest.mark.usefixtures("weekly_chore")
+@pytest.mark.parametrize("decision", ["approve", "reject"])
+def test_chore_handed_in_on_time_outlives_its_period(
+    admin: TestClient,
+    member: TestClient,
+    start_next_week: Callable[[], None],
+    decision: str,
+) -> None:
+    member.post("/api/chores/1/submit", json={})
+    start_next_week()
+
+    settled = admin.post(f"/api/admin/chores/1/{decision}", json={})
+
+    assert settled.status_code == 200
+    assert statuses(member, "/api/chores") == [settled.json()["status"], "open"]
+
+
+@pytest.mark.usefixtures("weekly_chore")
+def test_chore_sent_back_after_its_period_can_be_handed_in_again(
+    admin: TestClient, member: TestClient, start_next_week: Callable[[], None]
+) -> None:
+    member.post("/api/chores/1/submit", json={})
+    start_next_week()
+    admin.post("/api/admin/chores/1/reject", json={})
+
+    assert member.post("/api/chores/1/submit", json={}).status_code == 200
 
 
 @pytest.mark.usefixtures("chore")

@@ -68,6 +68,15 @@ test("offers a rejected chore again and says so when that fails", async () => {
 	expect(screen.getByText(/Not approved/)).toBeTruthy();
 });
 
+test("leaves expired chores out", async () => {
+	answers["GET /api/chores"] = () =>
+		Response.json([{ ...bins, status: "expired" }]);
+	render(<MemberScreen />);
+
+	expect(await screen.findByText(/Nothing left to hand in/)).toBeTruthy();
+	expect(screen.queryByText("Take the bins out")).toBeNull();
+});
+
 test("shows redeemable points in money apart from the total earned", async () => {
 	render(<MemberScreen />);
 

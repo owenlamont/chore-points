@@ -33,7 +33,7 @@ async def list_own_chores(user: CurrentUser, env: RequestEnv) -> list[Chore]:
     found = (
         await env.DB.prepare(
             "SELECT id, template_id, title, points, assignee_id, due_on, status "
-            "FROM chores WHERE assignee_id = ? ORDER BY due_on, id"
+            "FROM chore_states WHERE assignee_id = ? ORDER BY due_on, id"
         )
         .bind(user.id)
         .all()
@@ -50,12 +50,13 @@ async def submit_chore(chore_id: int, user: CurrentUser, env: RequestEnv) -> Cho
 
     Raises:
         HTTPException: 404 for an unknown chore or someone else's, 409 when it is
-            already submitted or approved.
+            already submitted or approved, or has expired.
     """
     submitted = (
         await env.DB.prepare(
             "UPDATE chores SET status = 'submitted' "
-            "WHERE id = ? AND assignee_id = ? AND status IN ('open', 'rejected') "
+            "WHERE id = (SELECT id FROM chore_states "
+            "WHERE id = ? AND assignee_id = ? AND status IN ('open', 'rejected')) "
             "RETURNING id, template_id, title, points, assignee_id, due_on, status"
         )
         .bind(chore_id, user.id)
@@ -70,7 +71,7 @@ async def submit_chore(chore_id: int, user: CurrentUser, env: RequestEnv) -> Cho
     )
     if own_chore is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such chore")
-    raise HTTPException(status.HTTP_409_CONFLICT, "This chore is already handed in")
+    raise HTTPException(status.HTTP_409_CONFLICT, "This chore can't be handed in")
 
 
 @router.get("/balance")

@@ -5,6 +5,7 @@ export const statusLabels = {
 	submitted: "Waiting for approval",
 	approved: "Approved",
 	rejected: "Not approved",
+	expired: "Expired",
 } as const satisfies Record<Chore["status"], string>;
 
 const dayFormat = new Intl.DateTimeFormat(undefined, {

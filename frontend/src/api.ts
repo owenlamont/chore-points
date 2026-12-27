@@ -13,7 +13,7 @@ const choreSchema = v.object({
 	points: v.number(),
 	assigneeId: v.number(),
 	dueOn: v.string(),
-	status: v.picklist(["open", "submitted", "approved", "rejected"]),
+	status: v.picklist(["open", "submitted", "approved", "rejected", "expired"]),
 });
 const settingsSchema = v.object({ centsPerPoint: v.number() });
 
