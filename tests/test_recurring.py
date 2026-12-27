@@ -1,10 +1,15 @@
 import asyncio
-from datetime import date
+from datetime import date, datetime
 import sqlite3
 
 import pytest
 
-from chore_points.recurring import create_due_chores, RecurringRun, SkippedTemplate
+from chore_points.recurring import (
+    create_due_chores,
+    household_date,
+    RecurringRun,
+    SkippedTemplate,
+)
 
 
 MEMBER_ID = 2
@@ -36,6 +41,17 @@ def run_on(database):
 def chores(connection: sqlite3.Connection) -> list[tuple[str, int]]:
     rows = connection.execute("SELECT due_on, assignee_id FROM chores ORDER BY due_on")
     return [tuple(row) for row in rows]
+
+
+@pytest.mark.parametrize(
+    ("instant", "expected"),
+    [
+        pytest.param("2026-01-07T15:59:59Z", "2026-01-07", id="before midnight"),
+        pytest.param("2026-01-07T16:00:00Z", "2026-01-08", id="at midnight"),
+    ],
+)
+def test_household_date_changes_at_midnight_utc_plus_8(instant, expected):
+    assert household_date(datetime.fromisoformat(instant)).isoformat() == expected
 
 
 def test_a_due_template_creates_its_chore_once(connection, add_template, run_on):

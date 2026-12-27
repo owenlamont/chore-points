@@ -80,7 +80,9 @@ function AccountView({ loaded }: { loaded: Account }) {
 	const isToDo = ({ status }: Chore) =>
 		status === "open" || status === "rejected";
 	const toDo = chores.filter(isToDo);
-	const handedIn = chores.filter((chore) => !isToDo(chore)).reverse();
+	const handedIn = chores
+		.filter((chore) => !isToDo(chore) && chore.status !== "expired")
+		.reverse();
 
 	return (
 		<div className="columns">

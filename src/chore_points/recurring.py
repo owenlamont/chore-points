@@ -1,10 +1,14 @@
 from collections.abc import Sequence
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
+from typing import Final
 
 from pydantic import BaseModel
 
 from chore_points.admin import AssignmentMode, Member
 from chore_points.runtime import Database, Statement
+
+
+_HOUSEHOLD_ZONE: Final = timezone(timedelta(hours=8))
 
 
 class Template(BaseModel, frozen=True):
@@ -24,6 +28,15 @@ class RecurringRun(BaseModel, frozen=True):
     today: date
     created: int
     skipped: tuple[SkippedTemplate, ...]
+
+
+def household_date(instant: datetime) -> date:
+    """Find the household's calendar date, in UTC+8, at a timezone-aware instant.
+
+    Returns:
+        The date, which changes at 16:00 UTC.
+    """
+    return instant.astimezone(_HOUSEHOLD_ZONE).date()
 
 
 async def create_due_chores(database: Database, today: date) -> RecurringRun:
