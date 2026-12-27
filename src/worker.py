@@ -8,7 +8,7 @@ from pyodide.ffi import JsProxy, run_sync, to_js
 from workers import asgi, fetch, Request, Response, WorkerEntrypoint
 
 from chore_points.app import create_app
-from chore_points.recurring import create_due_chores
+from chore_points.recurring import create_due_chores, household_date
 
 
 def _rs256() -> JsProxy:
@@ -96,5 +96,5 @@ class Default(WorkerEntrypoint):
     ) -> None:
         """Create today's recurring chores and log the outcome as one JSON line."""
         scheduled_at = datetime.fromtimestamp(controller.scheduledTime / 1000, UTC)
-        run = await create_due_chores(self.env.DB, scheduled_at.date())
+        run = await create_due_chores(self.env.DB, household_date(scheduled_at))
         print(run.model_dump_json())

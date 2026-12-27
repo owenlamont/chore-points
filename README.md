@@ -41,9 +41,9 @@ does in production.
 
 ## Recurring chores
 
-A Cron Trigger runs daily at midnight UTC and creates each recurring chore due that UTC
-date. Running it again creates nothing new. Each run logs one JSON line with the number
-created and any template skipped because nobody can take it.
+A Cron Trigger runs daily at midnight UTC+8 and creates each recurring chore due on the
+date starting then. Running it again creates nothing new. Each run logs one JSON line
+with the number created and any template skipped because nobody can take it.
 
 A recurring chore still to do expires once its next one is created: it can't be handed
 in or reassigned, and only the admin screen still shows it. One handed in, or sent back
