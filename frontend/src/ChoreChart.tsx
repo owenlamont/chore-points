@@ -14,7 +14,7 @@ type Props = {
 	chores: AdminChore[];
 	members: Member[];
 	onChanged: (chore: AdminChore) => void;
-	onDeleted: (id: number) => void;
+	onDeleted: (ids: number[]) => void;
 };
 
 export function ChoreChart({ chores, members, onChanged, onDeleted }: Props) {
@@ -70,8 +70,8 @@ export function ChoreChart({ chores, members, onChanged, onDeleted }: Props) {
 		const scope = readChoreScope(new FormData(event.currentTarget));
 		setSaving(true);
 		try {
-			const { id } = await deleteChore(chore.id, scope);
-			onDeleted(id);
+			const { ids } = await deleteChore(chore.id, scope);
+			onDeleted(ids);
 			setDeleting(null);
 			setMessage(`Deleted “${chore.title}”.`);
 		} catch {

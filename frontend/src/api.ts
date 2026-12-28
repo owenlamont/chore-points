@@ -193,7 +193,7 @@ export const requestCashOut = (points: number) =>
 	});
 
 export const deleteChore = (id: number, scope: "this" | "future") =>
-	request(`/api/admin/chores/${id}`, v.object({ id: v.number() }), {
+	request(`/api/admin/chores/${id}`, v.object({ ids: v.array(v.number()) }), {
 		method: "DELETE",
 		body: { scope },
 	});

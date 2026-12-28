@@ -74,9 +74,9 @@ export function AdminScreen() {
 				chores={chores}
 				members={members}
 				onChanged={saveChore}
-				onDeleted={(id) =>
+				onDeleted={(ids) =>
 					update((latest) => ({
-						chores: latest.chores.filter((chore) => chore.id !== id),
+						chores: latest.chores.filter(({ id }) => !ids.includes(id)),
 					}))
 				}
 			/>

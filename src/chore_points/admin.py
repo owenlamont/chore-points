@@ -72,8 +72,8 @@ class DeleteScope(APIModel):
     scope: ChoreScope = ChoreScope.THIS
 
 
-class DeletedChore(APIModel):
-    id: int
+class DeletedChores(APIModel):
+    ids: tuple[int, ...]
 
 
 class ChoreEdit(DeleteScope):
@@ -286,11 +286,11 @@ def _check_scope(chore: AdminChore, scope: ChoreScope) -> None:
 @router.delete("/chores/{chore_id}")
 async def delete_chore(
     chore_id: int, env: RequestEnv, options: DeleteScope | None = None
-) -> DeletedChore:
-    """Hide one chore and optionally stop its recurring template.
+) -> DeletedChores:
+    """Hide one chore, or stop its series and hide every instance from it onwards.
 
     Returns:
-        The ID of the deleted chore.
+        The IDs of the deleted chores.
     """
     scope = (options or DeleteScope()).scope
     future = scope is ChoreScope.FUTURE
@@ -304,14 +304,13 @@ async def delete_chore(
             ).bind(chore_id)
         )
     statements.append(
-        database.prepare(
-            "UPDATE chores SET deleted = 1 WHERE id = ? AND NOT deleted "
-            "AND (NOT ? OR template_id IS NOT NULL)"
-        ).bind(chore_id, int(future))
+        database.prepare(chore_sql("delete_chores")).bind(chore_id, int(future))
     )
-    found, *_ = await database.batch(statements)
+    found, *_, deleted = await database.batch(statements)
     _check_scope(_known_chore(found["results"]), scope)
-    return DeletedChore(id=chore_id)
+    return DeletedChores.model_validate(
+        {"ids": [row["id"] for row in deleted["results"]]}
+    )
 
 
 @router.post("/chores/{chore_id}/claims/{member_id}/{decision}")

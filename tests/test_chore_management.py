@@ -61,7 +61,7 @@ def test_delete_hides_chore_and_preserves_ledger(
         assert admin.post(f"{path}/claims/3/reject", json={}).status_code == 200
     assert member.get("/api/balance").json()["earnedPoints"] == earned
 
-    assert admin.request("DELETE", path, json={}).json() == {"id": chore_id}
+    assert admin.request("DELETE", path, json={}).json() == {"ids": [chore_id]}
     assert admin.get("/api/admin/chores").json() == []
     assert member.get("/api/chores").json() == []
     assert admin.patch(path, json={"title": "Hidden"}).status_code == 404

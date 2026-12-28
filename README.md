@@ -56,7 +56,8 @@ undecided claims. Points already credited stay in the member's balance.
 For recurring chores, choose whether an edit or deletion also applies to future
 instances. Editing future instances changes their title, points and fixed
 assignees. A due-date edit applies only to the displayed instance. Deleting with
-future scope stops the series. Other instances already created stay available.
+future scope stops the series and removes any later instances already created.
+Earlier instances stay.
 
 ## Recurring chores
 

@@ -218,3 +218,18 @@ def test_edit_future_fixed_updates_template_but_not_schedule(admin, run_on):
         9,
         "2026-11-02",
     )
+
+
+def test_delete_future_removes_later_instances_and_keeps_earlier_ones(admin, run_on):
+    chore = {"title": "Bins", "points": 5, "dueOn": "2026-11-01", "assigneeIds": [2]}
+    daily = {"everyDays": 1, "assignmentMode": "fixed"}
+    admin.post("/api/admin/chores", json=chore | {"recurrence": daily})
+    admin.post("/api/admin/chores", json=chore | {"title": "Unrelated"})
+    run_on("2026-11-02")
+    run_on("2026-11-03")
+
+    deleted = admin.request("DELETE", "/api/admin/chores/3", json={"scope": "future"})
+
+    assert deleted.json() == {"ids": [3, 4]}
+    assert [row["id"] for row in admin.get("/api/admin/chores").json()] == [1, 2]
+    assert run_on("2026-11-04").created == 0

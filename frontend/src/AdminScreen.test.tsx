@@ -394,7 +394,7 @@ test("edits waiting and recurring chores without resending assignees", async () 
 });
 
 test("confirms recurring deletion and warns about waiting claims", async () => {
-	answers["DELETE /api/admin/chores/2"] = () => Response.json({ id: 2 });
+	answers["DELETE /api/admin/chores/2"] = () => Response.json({ ids: [2] });
 	render(<AdminScreen />);
 	const remove = await screen.findByLabelText("Delete “Sweep”");
 	expect(remove.getAttribute("aria-expanded")).toBe("false");
