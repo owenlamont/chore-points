@@ -99,7 +99,7 @@ export function AdminScreen() {
 					settings={settings}
 					onSaved={(saved) => update(() => ({ settings: saved }))}
 				/>
-				<section>
+				<section className="agent-access">
 					<h2>Agent access</h2>
 					<button
 						type="button"

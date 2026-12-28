@@ -27,6 +27,7 @@ const adminChoreSchema = v.object({
 	assignments: v.array(assignmentSchema),
 	canReassign: v.boolean(),
 	canEdit: v.boolean(),
+	assignmentMode: v.nullable(v.picklist(["fixed", "rotate"])),
 });
 const memberChoreSchema = v.object({
 	...choreSchema.entries,

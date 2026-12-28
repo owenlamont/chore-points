@@ -54,6 +54,8 @@ h3 {
 
 .columns,
 .tools,
+.agent-access,
+.agent-access ul,
 form {
 	display: grid;
 	gap: 1rem;
@@ -120,10 +122,17 @@ form {
 
 form,
 .balance,
-.cash-outs {
+.cash-outs,
+.agent-access {
 	padding: 1.25rem 1rem;
 	background: var(--paper);
 	border-radius: 0.5rem;
+}
+
+.agent-access :is(form, ul, p) {
+	margin: 0;
+	padding: 0;
+	list-style: none;
 }
 
 label {

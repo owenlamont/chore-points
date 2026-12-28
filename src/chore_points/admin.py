@@ -103,7 +103,7 @@ class AdminChore(Chore):
     assignments: Json[list[Assignment]]
     can_reassign: bool
     can_edit: bool
-    assignment_mode: AssignmentMode | None = Field(exclude=True)
+    assignment_mode: AssignmentMode | None
 
 
 class Decision(StrEnum):

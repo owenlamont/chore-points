@@ -42,17 +42,28 @@ export function ChoreChart({ chores, members, onChanged, onDeleted }: Props) {
 			setMessage("Choose at least one assignee.");
 			return;
 		}
+		const scope = readChoreScope(data);
+		const moved =
+			chore.canReassign &&
+			(ids.length !== chore.assignments.length ||
+				chore.assignments.some(({ id }) => !ids.includes(id)));
+		const future = scope === "future";
+		if (future && chore.assignmentMode === "rotate" && moved) {
+			setMessage(
+				"Future turns keep their order. To change who does this one, choose “Only this one”.",
+			);
+			return;
+		}
+		const sendAssignees =
+			moved ||
+			(chore.canReassign && future && chore.assignmentMode === "fixed");
 		save(
 			editChore(chore.id, {
 				title: String(data.get("title")),
 				points: Number(data.get("points")),
 				dueOn: String(data.get("dueOn")),
-				scope: readChoreScope(data),
-				...(chore.canReassign &&
-				(ids.length !== chore.assignments.length ||
-					chore.assignments.some(({ id }) => !ids.includes(id)))
-					? { assigneeIds: ids }
-					: {}),
+				scope,
+				...(sendAssignees && { assigneeIds: ids }),
 			}).then((saved) => {
 				setEditing(null);
 				return saved;

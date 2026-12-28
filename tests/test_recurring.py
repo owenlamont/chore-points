@@ -233,3 +233,63 @@ def test_delete_future_removes_later_instances_and_keeps_earlier_ones(admin, run
     assert deleted.json() == {"ids": [3, 4]}
     assert [row["id"] for row in admin.get("/api/admin/chores").json()] == [1, 2]
     assert run_on("2026-11-04").created == 0
+
+
+@pytest.fixture
+def daily_chore(admin) -> str:
+    created = admin.post(
+        "/api/admin/chores",
+        json={
+            "title": "Bins",
+            "points": 5,
+            "dueOn": "2026-11-01",
+            "assigneeIds": [2, 3],
+            "recurrence": {"everyDays": 1, "assignmentMode": "fixed"},
+        },
+    )
+    return f"/api/admin/chores/{created.json()['id']}"
+
+
+def test_renaming_a_series_keeps_its_assignees(admin, run_on, daily_chore):
+    admin.patch(daily_chore, json={"scope": "future", "title": "Sweep"})
+    run_on("2026-11-02")
+
+    latest = admin.get("/api/admin/chores").json()[-1]
+    assert latest["title"] == "Sweep"
+    assert [assignment["id"] for assignment in latest["assignments"]] == [2, 3]
+
+
+def test_refused_series_edit_leaves_later_instances_unchanged(
+    admin, run_on, daily_chore
+):
+    refused = admin.patch(
+        daily_chore, json={"scope": "future", "title": "Sweep", "assigneeIds": [99]}
+    )
+    run_on("2026-11-02")
+
+    assert refused.status_code == 422
+    assert [chore["title"] for chore in admin.get("/api/admin/chores").json()] == [
+        "Bins",
+        "Bins",
+    ]
+
+
+def test_deleting_the_latest_instance_leaves_the_previous_one_expired(
+    admin, member, run_on, daily_chore
+):
+    run_on("2026-11-02")
+    admin.request("DELETE", "/api/admin/chores/2", json={})
+
+    assert [chore["status"] for chore in member.get("/api/chores").json()] == [
+        "expired"
+    ]
+
+
+def test_deleting_a_deleted_instance_does_not_stop_the_series(
+    admin, run_on, daily_chore
+):
+    admin.request("DELETE", daily_chore, json={})
+    again = admin.request("DELETE", daily_chore, json={"scope": "future"})
+
+    assert again.status_code == 404
+    assert run_on("2026-11-02").created == 1

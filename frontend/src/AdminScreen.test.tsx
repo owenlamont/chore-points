@@ -20,11 +20,11 @@ const bins: AdminChore = {
 	templateId: null,
 	title: "Take the bins out",
 	points: 5,
-
 	dueOn: "2026-03-02",
 	settled: false,
 	canReassign: true,
 	canEdit: true,
+	assignmentMode: null,
 	assignments: [
 		{ id: 2, displayName: "Sam", status: "open", creditedPoints: null },
 	],
@@ -37,6 +37,7 @@ const sweep: AdminChore = {
 	templateId: 1,
 	canReassign: false,
 	canEdit: true,
+	assignmentMode: "fixed",
 	assignments: [
 		{ id: 2, displayName: "Sam", status: "submitted", creditedPoints: null },
 		{ id: 3, displayName: "Alex", status: "open", creditedPoints: null },
@@ -529,3 +530,32 @@ test.each([200, 503])(
 		expect(screen.queryByText("Couldn't load access tokens.")).toBeNull();
 	},
 );
+
+async function editFutureBins(assignmentMode: "fixed" | "rotate") {
+	const chore = { ...bins, templateId: 1, assignmentMode };
+	answers["GET /api/admin/chores"] = () => Response.json([chore]);
+	answers["PATCH /api/admin/chores/1"] = () => Response.json(chore);
+	render(<AdminScreen />);
+	fireEvent.click(await screen.findByLabelText("Edit “Take the bins out”"));
+	fireEvent.change(screen.getByLabelText("Apply to"), {
+		target: { value: "future" },
+	});
+}
+
+test("sends unchanged assignees when editing a fixed series", async () => {
+	await editFutureBins("fixed");
+	fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+	expect(await screen.findByText(/Saved “Take the bins/)).toBeTruthy();
+	expect(writes[0]?.body).toMatchObject({ scope: "future", assigneeIds: [2] });
+});
+
+test("explains that future turns can't be reassigned", async () => {
+	await editFutureBins("rotate");
+	const picker = screen.getByRole("group", { name: /Who does “Take the bins/ });
+	fireEvent.click(within(picker).getByRole("checkbox", { name: "Alex" }));
+	fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+	expect(await screen.findByText(/Future turns keep their order/)).toBeTruthy();
+	expect(writes).toEqual([]);
+});
