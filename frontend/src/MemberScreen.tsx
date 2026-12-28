@@ -9,7 +9,10 @@ import {
 	submitChore,
 } from "./api";
 import { CashOutForm } from "./CashOutForm";
-import { assignmentLabel, formatDay, formatMoney } from "./labels";
+import { formatMoney } from "./labels";
+import { MemberCalendar } from "./MemberCalendar";
+import { MemberChoreList } from "./MemberChoreList";
+import { type ScreenView, ScreenViewSwitch } from "./Segmented";
 
 type Account = { chores: MemberChore[]; balance: Balance; cashOuts: CashOut[] };
 
@@ -45,6 +48,7 @@ function AccountView({ loaded }: { loaded: Account }) {
 	const [{ chores, balance, cashOuts }, setAccount] = useState(loaded);
 	const [saving, setSaving] = useState(false);
 	const [message, setMessage] = useState("");
+	const [view, setView] = useState<ScreenView>("list");
 	const update = (change: (latest: Account) => Partial<Account>) =>
 		setAccount((latest) => ({ ...latest, ...change(latest) }));
 
@@ -77,6 +81,7 @@ function AccountView({ loaded }: { loaded: Account }) {
 			},
 		}));
 
+	const handInProps = { saving, onHandIn: handIn };
 	const isToDo = ({ canSubmit }: MemberChore) => canSubmit;
 	const toDo = chores.filter(isToDo);
 	const handedIn = chores
@@ -84,41 +89,29 @@ function AccountView({ loaded }: { loaded: Account }) {
 		.reverse();
 
 	return (
-		<div className="columns">
-			<div>
-				<section className="chart" aria-labelledby="to-do-heading">
-					<h2 id="to-do-heading">Your chores</h2>
-					<p role="status">{message}</p>
-					{toDo.length === 0 ? (
-						<p>All done. Nothing left to hand in.</p>
-					) : (
-						<ul>
-							{toDo.map((chore) => (
-								<ChoreRow key={chore.id} chore={chore}>
-									<button
-										type="button"
-										disabled={saving}
-										aria-label={`Hand in “${chore.title}”, due ${formatDay(chore.dueOn)}`}
-										onClick={() => handIn(chore)}
-									>
-										{chore.status === "rejected" ? "Hand in again" : "Hand in"}
-									</button>
-								</ChoreRow>
-							))}
-						</ul>
-					)}
-				</section>
-				{handedIn.length > 0 && (
-					<section className="chart" aria-labelledby="handed-in-heading">
-						<h3 id="handed-in-heading">Chore history</h3>
-						<ul>
-							{handedIn.map((chore) => (
-								<ChoreRow key={chore.id} chore={chore} />
-							))}
-						</ul>
+		<div className="columns" data-view={view}>
+			<ScreenViewSwitch value={view} onChange={setView} />
+			{view === "calendar" ? (
+				<MemberCalendar chores={chores} message={message} {...handInProps} />
+			) : (
+				<div>
+					<section className="chart" aria-labelledby="to-do-heading">
+						<h2 id="to-do-heading">Your chores</h2>
+						<p role="status">{message}</p>
+						{toDo.length === 0 ? (
+							<p>All done. Nothing left to hand in.</p>
+						) : (
+							<MemberChoreList chores={toDo} {...handInProps} />
+						)}
 					</section>
-				)}
-			</div>
+					{handedIn.length > 0 && (
+						<section className="chart" aria-labelledby="handed-in-heading">
+							<h3 id="handed-in-heading">Chore history</h3>
+							<MemberChoreList chores={handedIn} {...handInProps} />
+						</section>
+					)}
+				</div>
+			)}
 			<div className="tools">
 				<section className="balance" aria-labelledby="balance-heading">
 					<h2 id="balance-heading">Your points</h2>
@@ -147,30 +140,5 @@ function AccountView({ loaded }: { loaded: Account }) {
 				)}
 			</div>
 		</div>
-	);
-}
-
-type RowProps = { chore: MemberChore; children?: React.ReactNode };
-
-function ChoreRow({ chore, children }: RowProps) {
-	return (
-		<li>
-			<span className="sticker">
-				{chore.creditedPoints ?? chore.points}
-				<span className="visually-hidden"> points</span>
-			</span>
-			<div className="chore">
-				<strong>{chore.title}</strong>
-				{chore.coAssigneeNames.length > 0 && (
-					<span>With {chore.coAssigneeNames.join(", ")}</span>
-				)}
-				<span>
-					{formatDay(chore.dueOn)}
-					{(chore.status !== "open" || chore.settled) &&
-						`, ${assignmentLabel(chore, chore.settled)}`}
-				</span>
-			</div>
-			{children}
-		</li>
 	);
 }

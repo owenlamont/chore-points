@@ -10,14 +10,22 @@ import {
 import { ChoreScopeFields, readChoreScope } from "./ChoreScopeFields";
 import { assignmentLabel, formatDay } from "./labels";
 
-type Props = {
+export type ChoreChartProps = {
 	chores: AdminChore[];
 	members: Member[];
 	onChanged: (chore: AdminChore) => void;
 	onDeleted: (ids: number[]) => void;
+	/** Heads the chart when every chore is due on this one day. */
+	day?: string;
 };
 
-export function ChoreChart({ chores, members, onChanged, onDeleted }: Props) {
+export function ChoreChart({
+	chores,
+	members,
+	onChanged,
+	onDeleted,
+	day,
+}: ChoreChartProps) {
 	const [message, setMessage] = useState("");
 	const [saving, setSaving] = useState(false);
 	const [editing, setEditing] = useState<number | null>(null);
@@ -109,14 +117,17 @@ export function ChoreChart({ chores, members, onChanged, onDeleted }: Props) {
 	const days = Map.groupBy(chores, ({ dueOn }) => dueOn);
 	return (
 		<section className="chart" aria-labelledby="chart-heading">
-			<h2 id="chart-heading">Chores</h2>
+			<h2 id="chart-heading">{day ? formatDay(day) : "Chores"}</h2>
 			<p role="status">{message}</p>
-			{chores.length === 0 && (
+			{chores.length === 0 && !day && (
 				<p>Nothing on the chart. Add a chore to start.</p>
 			)}
 			{[...days].map(([dueOn, due]) => (
-				<section key={dueOn} aria-labelledby={`due-${dueOn}`}>
-					<h3 id={`due-${dueOn}`}>{formatDay(dueOn)}</h3>
+				<section
+					key={dueOn}
+					aria-labelledby={day ? "chart-heading" : `due-${dueOn}`}
+				>
+					{!day && <h3 id={`due-${dueOn}`}>{formatDay(dueOn)}</h3>}
 					<ul>
 						{due.map((chore) => (
 							<li key={chore.id} className="admin-chore">

@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import type { Period } from "./calendarDates";
 
 const userSchema = v.object({
 	id: v.number(),
@@ -35,6 +36,28 @@ const memberChoreSchema = v.object({
 	canSubmit: v.boolean(),
 	coAssigneeNames: v.array(v.string()),
 });
+const scheduledSchema = v.object({
+	templateId: v.number(),
+	title: v.string(),
+	points: v.number(),
+	dueOn: v.string(),
+});
+const adminScheduledSchema = v.object({
+	...scheduledSchema.entries,
+	assignees: v.array(memberSchema),
+});
+const memberScheduledSchema = v.object({
+	...scheduledSchema.entries,
+	coAssigneeNames: v.array(v.string()),
+});
+const adminCalendarSchema = v.object({
+	chores: v.array(adminChoreSchema),
+	scheduled: v.array(adminScheduledSchema),
+});
+const memberCalendarSchema = v.object({
+	chores: v.array(memberChoreSchema),
+	scheduled: v.array(memberScheduledSchema),
+});
 const settingsSchema = v.object({ centsPerPoint: v.number() });
 
 const balanceSchema = v.object({
@@ -59,6 +82,8 @@ export type Member = v.InferOutput<typeof memberSchema>;
 export type Claim = v.InferOutput<typeof claimSchema>;
 export type AdminChore = v.InferOutput<typeof adminChoreSchema>;
 export type MemberChore = v.InferOutput<typeof memberChoreSchema>;
+export type AdminScheduledChore = v.InferOutput<typeof adminScheduledSchema>;
+export type MemberScheduledChore = v.InferOutput<typeof memberScheduledSchema>;
 export type Settings = v.InferOutput<typeof settingsSchema>;
 export type Balance = v.InferOutput<typeof balanceSchema>;
 export type CashOut = v.InferOutput<typeof cashOutSchema>;
@@ -131,6 +156,15 @@ export const fetchMembers = () =>
 
 export const fetchChores = () =>
 	request("/api/admin/chores", v.array(adminChoreSchema));
+
+export const fetchAdminCalendar = ({ start, days }: Period) =>
+	request(
+		`/api/admin/calendar?start=${start}&days=${days}`,
+		adminCalendarSchema,
+	);
+
+export const fetchMemberCalendar = ({ start, days }: Period) =>
+	request(`/api/calendar?start=${start}&days=${days}`, memberCalendarSchema);
 
 export const createChore = (body: NewChore) =>
 	request("/api/admin/chores", adminChoreSchema, { method: "POST", body });

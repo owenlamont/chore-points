@@ -1,4 +1,5 @@
 import type { Claim } from "./api";
+import { addDays, type CalendarView, type Period } from "./calendarDates";
 
 const statusLabels = {
 	open: "To do",
@@ -17,6 +18,39 @@ const dayFormat = new Intl.DateTimeFormat(undefined, {
 
 export function formatDay(isoDate: string): string {
 	return dayFormat.format(new Date(isoDate));
+}
+
+const weekdayFormat = new Intl.DateTimeFormat(undefined, {
+	weekday: "short",
+	timeZone: "UTC",
+});
+const monthFormat = new Intl.DateTimeFormat(undefined, {
+	month: "long",
+	year: "numeric",
+	timeZone: "UTC",
+});
+const weekFormat = new Intl.DateTimeFormat(undefined, {
+	day: "numeric",
+	month: "short",
+	year: "numeric",
+	timeZone: "UTC",
+});
+
+export function formatWeekday(isoDate: string): string {
+	return weekdayFormat.format(new Date(isoDate));
+}
+
+export function formatPeriod(
+	view: CalendarView,
+	day: string,
+	{ start, days }: Period,
+): string {
+	return view === "month"
+		? monthFormat.format(new Date(day))
+		: weekFormat.formatRange(
+				new Date(start),
+				new Date(addDays(start, days - 1)),
+			);
 }
 
 export function formatMoney(cents: number): string {

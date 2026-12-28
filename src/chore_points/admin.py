@@ -7,19 +7,17 @@ from pydantic import Field, field_validator, Json, model_validator, StringConstr
 from pydantic_core import to_json
 
 from chore_points.api_model import APIModel
-from chore_points.chore_models import Chore, chore_sql, ChoreStatus
+from chore_points.chore_calendar import CalendarDates, HouseholdToday, read_calendar
+from chore_points.chore_models import (
+    AssignmentMode,
+    Chore,
+    chore_sql,
+    ChoreStatus,
+    Member,
+    ScheduledChore,
+)
 from chore_points.identity import CurrentUser, Role
 from chore_points.runtime import Database, RequestEnv, Row, Statement
-
-
-class AssignmentMode(StrEnum):
-    FIXED = "fixed"
-    ROTATE = "rotate"
-
-
-class Member(APIModel):
-    id: int
-    display_name: str
 
 
 class Recurrence(APIModel):
@@ -106,6 +104,15 @@ class AdminChore(Chore):
     assignment_mode: AssignmentMode | None
 
 
+class AdminScheduledChore(ScheduledChore):
+    assignees: tuple[Member, ...]
+
+
+class AdminCalendar(APIModel):
+    chores: list[AdminChore]
+    scheduled: list[AdminScheduledChore]
+
+
 class Decision(StrEnum):
     APPROVE = "approve"
     REJECT = "reject"
@@ -174,6 +181,35 @@ async def list_chores(
         .all()
     )
     return [AdminChore.model_validate(row) for row in found["results"]]
+
+
+@router.get("/calendar")
+async def show_calendar(
+    dates: CalendarDates, today: HouseholdToday, env: RequestEnv
+) -> AdminCalendar:
+    """Show every chore due on the dates, and the recurring ones not yet created.
+
+    Returns:
+        Both lists in due-date order.
+    """
+    chores = env.DB.prepare(
+        "SELECT * FROM admin_chore_details WHERE due_on BETWEEN ? AND ? "
+        "ORDER BY due_on, id"
+    ).bind(dates.first.isoformat(), dates.last.isoformat())
+    calendar = await read_calendar(env.DB, chores, dates=dates, today=today)
+    return AdminCalendar(
+        chores=[AdminChore.model_validate(row) for row in calendar.chores],
+        scheduled=[
+            AdminScheduledChore(
+                template_id=turn.template.id,
+                title=turn.template.title,
+                points=turn.template.points,
+                due_on=turn.due_on,
+                assignees=turn.assignees,
+            )
+            for turn in calendar.upcoming
+        ],
+    )
 
 
 @router.post("/chores", status_code=status.HTTP_201_CREATED)

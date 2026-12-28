@@ -13,6 +13,16 @@ class ChoreStatus(StrEnum):
     EXPIRED = "expired"
 
 
+class AssignmentMode(StrEnum):
+    FIXED = "fixed"
+    ROTATE = "rotate"
+
+
+class Member(APIModel):
+    id: int
+    display_name: str
+
+
 class Chore(APIModel):
     id: int
     template_id: int | None
@@ -20,6 +30,15 @@ class Chore(APIModel):
     points: int
     due_on: date
     settled: bool
+
+
+class ScheduledChore(APIModel):
+    """A turn of a recurring chore that the daily run has yet to create."""
+
+    template_id: int
+    title: str
+    points: int
+    due_on: date
 
 
 def chore_sql(name: str) -> str:
