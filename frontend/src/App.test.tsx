@@ -117,6 +117,18 @@ test("signing in sends Google's token, and signing out forgets it", async () => 
 	expect(sentTokens.at(-1)).not.toContain("google-token");
 });
 
+test("keeps an agent's request while asking for a sign-in", async () => {
+	window.history.replaceState(null, "", "/connect?client_id=abc");
+	vi.spyOn(globalThis, "fetch").mockResolvedValue(
+		new Response(null, { status: 401 }),
+	);
+	render(<App />);
+
+	expect(await screen.findByText(/Sign in as an admin/)).toBeTruthy();
+	expect(window.location.search).toBe("?client_id=abc");
+	window.history.replaceState(null, "", "/");
+});
+
 test.each([
 	{ name: "Privacy", href: "/privacy" },
 	{ name: "Third-party licences", href: "/third-party-licences.txt" },

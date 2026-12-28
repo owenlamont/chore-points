@@ -1,32 +1,19 @@
 import asyncio
-from collections.abc import Iterator
 from datetime import date
-from hashlib import sha256
-import re
 
-from fastapi.routing import _IncludedRouter, APIRoute
 from pydantic_core import from_json
 import pytest
-from starlette.routing import BaseRoute
 
 from chore_points import admin as admin_routes
 from chore_points.recurring import create_due_chores
 
 
-TOKENS = "/api/admin/mcp-tokens"
 MCP = "/api/mcp"
 
 
 @pytest.fixture
-def issued(admin):
-    response = admin.post(TOKENS, json={"name": " Agent "})
-    assert response.status_code == 201
-    return response.json()
-
-
-@pytest.fixture
-def bearer(issued):
-    return {"Authorization": f"Bearer {issued['token']}"}
+def bearer(agent_tokens):
+    return {"Authorization": f"Bearer {agent_tokens['access_token']}"}
 
 
 def rpc(client, bearer, method, params=None, *, request_id=1):
@@ -47,86 +34,8 @@ def result(response):
     return from_json(payload["content"][0]["text"])
 
 
-def api_routes(routes: list[BaseRoute]) -> Iterator[APIRoute]:
-    for route in routes:
-        if isinstance(route, _IncludedRouter):
-            yield from api_routes(route.original_router.routes)
-        elif isinstance(route, APIRoute):
-            yield route
-
-
-def test_token_cannot_call_any_browser_route(app, anonymous, bearer):
-    paths = set()
-    for route in api_routes(app.routes):
-        if route.path == MCP:
-            continue
-        path = re.sub(r"{decision}", "approve", route.path)
-        path = re.sub(r"{[^}]+}", "1", path)
-        for method in route.methods or ():
-            paths.add((method, path))
-            response = anonymous.request(
-                method,
-                path,
-                json={},
-                headers=bearer | {"Origin": str(anonymous.base_url).rstrip("/")},
-            )
-            assert response.status_code == 401, (method, path)
-    assert ("GET", "/api/me") in paths
-    assert ("POST", TOKENS) in paths
-
-
 def test_google_id_token_cannot_call_mcp(admin):
     assert rpc(admin, {}, "ping").status_code == 401
-
-
-def test_tokens_are_owner_scoped_and_revocable(
-    admin, anonymous, sign_in, connection, issued, bearer
-):
-    connection.execute(
-        "INSERT INTO users (email, display_name, role) "
-        "VALUES ('owner@example.com', 'Owner', 'admin')"
-    )
-    other = sign_in("owner@example.com")
-    token_path = f"{TOKENS}/{issued['id']}"
-    assert other.get(TOKENS).json() == []
-    assert other.request("DELETE", token_path, json={}).status_code == 404
-    listed = admin.get(TOKENS).json()
-    assert listed == [{key: issued[key] for key in ("id", "name", "expiresAt")}]
-    assert listed[0]["name"] == "Agent"
-    assert admin.request("DELETE", token_path, json={}).json() == listed[0]
-    assert rpc(anonymous, bearer, "ping").status_code == 401
-
-
-def test_token_stores_only_the_digest(connection, issued):
-    row = connection.execute(
-        "SELECT digest, expires_at - created_at FROM mcp_tokens"
-    ).fetchone()
-    assert tuple(row) == (sha256(issued["token"].encode()).hexdigest(), 31_536_000)
-    assert re.fullmatch(r"chore_pat_[A-Za-z0-9_-]{43}", issued["token"])
-
-
-@pytest.mark.parametrize(
-    "sql",
-    [
-        pytest.param("UPDATE users SET role = 'member' WHERE id = 1", id="demoted"),
-        pytest.param("DELETE FROM users WHERE id = 1", id="removed"),
-        pytest.param(
-            "UPDATE mcp_tokens SET created_at = 0, expires_at = 1", id="expired"
-        ),
-    ],
-)
-def test_inactive_admin_tokens_fail_immediately(anonymous, connection, bearer, sql):
-    assert rpc(anonymous, bearer, "ping").status_code == 200
-    connection.execute(sql)
-    response = rpc(anonymous, bearer, "ping")
-    assert response.status_code == 401
-    assert response.headers["WWW-Authenticate"] == "Bearer"
-
-
-def test_members_cannot_manage_tokens(member):
-    assert member.get(TOKENS).status_code == 403
-    assert member.post(TOKENS, json={"name": "Agent"}).status_code == 403
-    assert member.request("DELETE", f"{TOKENS}/1", json={}).status_code == 403
 
 
 @pytest.mark.parametrize(

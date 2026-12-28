@@ -233,28 +233,37 @@ export const deleteChore = (id: number, scope: "this" | "future") =>
 		body: { scope },
 	});
 
-const mcpTokenSchema = v.object({
+/** The raw query an agent opened `/connect` with, which the server validates. */
+export type AuthorizationRequest = Record<string, string>;
+
+const consentSchema = v.object({
+	clientName: v.string(),
+	redirectUri: v.string(),
+	cancelUrl: v.string(),
+});
+const agentSchema = v.object({
 	id: v.number(),
 	name: v.string(),
+	signedInAt: v.number(),
 	expiresAt: v.number(),
 });
-const issuedTokenSchema = v.object({
-	...mcpTokenSchema.entries,
-	token: v.string(),
-});
-export type McpToken = v.InferOutput<typeof mcpTokenSchema>;
+export type ConsentDetails = v.InferOutput<typeof consentSchema>;
+export type Agent = v.InferOutput<typeof agentSchema>;
 
-export const fetchMcpTokens = () =>
-	request("/api/admin/mcp-tokens", v.array(mcpTokenSchema));
+export const previewAgent = (body: AuthorizationRequest) =>
+	request("/api/admin/agents/preview", consentSchema, { method: "POST", body });
 
-export const issueMcpToken = (name: string) =>
-	request("/api/admin/mcp-tokens", issuedTokenSchema, {
+export const approveAgent = (body: AuthorizationRequest) =>
+	request("/api/admin/agents", v.object({ redirectUrl: v.string() }), {
 		method: "POST",
-		body: { name },
+		body,
 	});
 
-export const revokeMcpToken = (id: number) =>
-	request(`/api/admin/mcp-tokens/${id}`, mcpTokenSchema, {
+export const fetchAgents = () =>
+	request("/api/admin/agents", v.array(agentSchema));
+
+export const disconnectAgent = (id: number) =>
+	request(`/api/admin/agents/${id}`, agentSchema, {
 		method: "DELETE",
 		body: {},
 	});

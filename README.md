@@ -9,7 +9,8 @@ at a configurable rate.
 - Backend: FastAPI on Cloudflare Python Workers
 - Database: Cloudflare D1 (SQLite)
 - Frontend: React and TypeScript, built with Vite and served as Workers Static Assets
-- Sign-in: Google ID tokens, verified by the Worker
+- Sign-in: Google ID tokens, verified by the Worker, which is also the OAuth server for
+  agents
 
 ## Development
 
@@ -90,40 +91,34 @@ change them. Deleting or moving one created chore does not bring its turn back.
 
 ## Connect an agent
 
-Open **Agent access** in the admin screen and create a named token for each client.
-Copy the token when it appears. Tokens expire after 365 days and can be revoked
-from the same screen. The server lets the client list members and chores, create
-and edit chores, delete them, and approve or reject claims under your current admin access.
+Claude Code and Codex can manage chores for an admin: list members and chores, create,
+edit and delete chores, and approve or reject claims. Add the server once, then sign in.
+Your browser opens a page that names the agent. Sign in with Google there and choose
+**Allow**.
 
-- **Claude apps**. Add a custom remote connector using
-  `https://<worker-host>/api/mcp`. Choose **API key** as the sign-in method, paste the
-  token, and set **Send as** to **Authorization: Bearer**.
-- **Claude Code**. In your user MCP configuration, use a reference to a local
-  environment variable containing the token.
-
-```json
-{
-  "mcpServers": {
-    "chore-points": {
-      "type": "http",
-      "url": "https://<worker-host>/api/mcp",
-      "headers": { "Authorization": "Bearer ${CHORE_POINTS_TOKEN}" }
-    }
-  }
-}
+```sh
+claude mcp add --transport http --scope user chore-points https://<worker-host>/api/mcp
+claude mcp login chore-points
 ```
 
-- **Codex**. Set the same environment variable and add the following to your user
-  `config.toml`.
+For Codex, add the server to your user `config.toml`, then run
+`codex mcp login chore-points`.
 
 ```toml
 [mcp_servers.chore-points]
 url = "https://<worker-host>/api/mcp"
-bearer_token_env_var = "CHORE_POINTS_TOKEN"
 ```
 
-Keep tokens in your client or a secret store. After an interrupted create call,
-list chores before retrying to avoid a duplicate.
+If the browser can't load the last page, paste its address into the terminal.
+
+A sign-in lasts 14 days, then the agent asks again. **Agent access** on the admin screen
+shows the address to copy and your connected agents. **Disconnect** stops one at once,
+and so does losing the admin role.
+
+The page also accepts the Claude apps' callback address, so a custom connector with the
+same address should work, but nobody has tried one yet.
+
+After an interrupted create call, list chores before retrying to avoid a duplicate.
 
 ## Deployed configuration
 
@@ -136,7 +131,7 @@ as an authorised JavaScript origin. Its client ID is public, and goes in both
 `wrangler.toml` (`GOOGLE_CLIENT_ID`) and `frontend/src/GoogleSignIn.tsx`.
 
 Anyone can open the app's address. The browser API requires a sign-in for a user
-listed in the database. A sign-in lasts an hour, the lifetime of Google's token.
+listed in the database. A browser sign-in lasts an hour, the lifetime of Google's token.
 
 Users come from a 1Password secret holding a JSON list of `email`, `displayName` and
 `role` (`admin` or `member`). Rerun this after changing it; users dropped from the list

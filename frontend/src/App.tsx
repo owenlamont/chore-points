@@ -9,6 +9,7 @@ import {
 	storeToken,
 	type User,
 } from "./api";
+import { ConnectScreen } from "./ConnectScreen";
 import { GoogleSignIn } from "./GoogleSignIn";
 import { MemberScreen } from "./MemberScreen";
 
@@ -26,7 +27,9 @@ function describe(session: Session): string {
 		case "signed-in":
 			return `Signed in as ${session.user.displayName}`;
 		case "signed-out":
-			return "Sign in to see your chores.";
+			return window.location.pathname === "/connect"
+				? "Sign in as an admin to connect an agent."
+				: "Sign in to see your chores.";
 		case "refused":
 			return "This account isn't set up here. Ask an admin to add you, or use another account.";
 		case "failed":
@@ -44,6 +47,18 @@ function sessionAfter(error: unknown): Session {
 		default:
 			return { state: "failed" };
 	}
+}
+
+function HomeScreen({ role }: Pick<User, "role">) {
+	const isConnecting = window.location.pathname === "/connect";
+	if (role === "admin") {
+		return isConnecting ? <ConnectScreen /> : <AdminScreen />;
+	}
+	return isConnecting ? (
+		<p role="alert">Only an admin can connect an agent.</p>
+	) : (
+		<MemberScreen />
+	);
 }
 
 export function App() {
@@ -86,8 +101,7 @@ export function App() {
 					Sign out
 				</button>
 			)}
-			{session.state === "signed-in" &&
-				(session.user.role === "admin" ? <AdminScreen /> : <MemberScreen />)}
+			{session.state === "signed-in" && <HomeScreen role={session.user.role} />}
 			{(session.state === "signed-out" || session.state === "refused") && (
 				<GoogleSignIn onToken={signIn} />
 			)}

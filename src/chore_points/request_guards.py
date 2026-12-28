@@ -13,6 +13,38 @@ _API_HEADERS: Final = {
 }
 
 
+def request_origin(request: Request) -> str:
+    """Take this app's own origin from the request URL.
+
+    Returns:
+        The scheme, host and any port.
+    """
+    return f"{request.url.scheme}://{request.url.netloc}"
+
+
+def media_type(request: Request) -> str:
+    """Read the body's declared type without its parameters.
+
+    Returns:
+        The lowercase media type, empty when undeclared.
+    """
+    return request.headers.get("Content-Type", "").partition(";")[0].strip().lower()
+
+
+async def read_body(request: Request, *, max_bytes: int) -> bytes | None:
+    """Read a request body, giving up once it exceeds the limit.
+
+    Returns:
+        The body, or `None` when it is too large.
+    """
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > max_bytes:
+            return None
+        body.extend(chunk)
+    return bytes(body)
+
+
 def require_same_origin_json(request: Request) -> None:
     """Refuse writes that do not come from this app's own pages.
 
@@ -22,12 +54,11 @@ def require_same_origin_json(request: Request) -> None:
     """
     if request.method in _SAFE_METHODS:
         return
-    if request.headers.get("Origin") != f"{request.url.scheme}://{request.url.netloc}":
+    if request.headers.get("Origin") != request_origin(request):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, "Cross-origin writes are refused"
         )
-    media_type = request.headers.get("Content-Type", "").partition(";")[0].strip()
-    if media_type.lower() != "application/json":
+    if media_type(request) != "application/json":
         raise HTTPException(
             status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Send a JSON request body"
         )
