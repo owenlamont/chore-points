@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Callable, Mapping, Sequence
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, UTC
 import sqlite3
 from typing import Final
 
@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
 
+from chore_points import chore_calendar
 from chore_points.chore_calendar import household_today
 from chore_points.recurring import create_due_chores
 
@@ -162,12 +163,17 @@ def test_missed_turns_before_the_latest_are_not_upcoming(admin, add_series):
 
 
 def test_a_series_starting_later_has_no_earlier_turns(admin, add_series):
-    add_series(starts_on="2026-01-10", every_days=7)
+    add_series(starts_on="2026-01-10", every_days=2)
 
     shown = show(admin, ADMIN_CALENDAR)
 
     assert due_dates(shown["chores"]) == ["2026-01-10"]
-    assert due_dates(shown["scheduled"]) == ["2026-01-17"]
+    assert due_dates(shown["scheduled"]) == [
+        "2026-01-12",
+        "2026-01-14",
+        "2026-01-16",
+        "2026-01-18",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -253,3 +259,14 @@ def test_the_calendar_reads_the_real_clock(app, admin, add_series):
     add_series(starts_on="2026-01-01", every_days=1)
 
     assert due_dates(show(admin, ADMIN_CALENDAR, days=1)["scheduled"]) == []
+
+
+def test_the_calendar_turns_to_the_next_day_at_midnight_in_utc_plus_8(monkeypatch):
+    class MidnightClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 1, 6, 16, tzinfo=UTC).astimezone(tz)
+
+    monkeypatch.setattr(chore_calendar, "datetime", MidnightClock)
+
+    assert household_today() == date(2026, 1, 7)
