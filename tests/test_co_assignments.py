@@ -17,6 +17,7 @@ SHARED: Final = {
     "assigneeIds": [2, 3],
     "dueOn": "2026-03-02",
 }
+WEEKLY: Final = {"everyDays": 7, "assignmentMode": "fixed"}
 
 
 @pytest.fixture
@@ -60,31 +61,63 @@ def test_group_approval_waits_and_rounds_up(
         assert assignee.get("/api/balance").json()["earnedPoints"] == 3
 
 
-@pytest.mark.parametrize(
-    "second_submits",
-    [
-        pytest.param(False, id="unclaimed"),
-        pytest.param(True, id="last decision is rejection"),
-    ],
-)
-def test_only_approved_member_gets_full_credit(
-    admin: TestClient,
-    member: TestClient,
-    second_member: TestClient,
-    *,
-    second_submits: bool,
+def test_lone_approved_claim_earns_everything_and_closes_the_chore(
+    admin: TestClient, member: TestClient, second_member: TestClient
 ) -> None:
     admin.post("/api/admin/chores", json=SHARED)
     member.post("/api/chores/1/submit", json={})
-    if second_submits:
-        second_member.post("/api/chores/1/submit", json={})
     admin.post("/api/admin/chores/1/claims/2/approve", json={})
-    if second_submits:
-        admin.post("/api/admin/chores/1/claims/3/reject", json={})
+
+    assert member.get("/api/balance").json()["earnedPoints"] == 5
+    assert second_member.post("/api/chores/1/submit", json={}).status_code == 409
+
+
+def test_rejecting_the_last_claim_pays_the_approved_member_everything(
+    admin: TestClient, member: TestClient, second_member: TestClient
+) -> None:
+    admin.post("/api/admin/chores", json=SHARED)
+    member.post("/api/chores/1/submit", json={})
+    second_member.post("/api/chores/1/submit", json={})
+    admin.post("/api/admin/chores/1/claims/2/approve", json={})
+    admin.post("/api/admin/chores/1/claims/3/reject", json={})
 
     assert member.get("/api/balance").json()["earnedPoints"] == 5
     assert second_member.get("/api/balance").json()["earnedPoints"] == 0
-    assert second_member.post("/api/chores/1/submit", json={}).status_code == 409
+
+
+def test_one_claim_locks_reassignment(admin: TestClient, member: TestClient) -> None:
+    admin.post("/api/admin/chores", json=SHARED)
+    member.post("/api/chores/1/submit", json={})
+
+    refused = admin.patch("/api/admin/chores/1", json={"assigneeIds": [3]})
+
+    assert refused.status_code == 409
+    assert member.get("/api/chores").json()[0]["status"] == "submitted"
+
+
+def test_settled_chore_stays_closed_when_the_next_is_created(
+    admin: TestClient, member: TestClient, second_member: TestClient, database: Database
+) -> None:
+    admin.post("/api/admin/chores", json=SHARED | {"recurrence": WEEKLY})
+    member.post("/api/chores/1/submit", json={})
+    admin.post("/api/admin/chores/1/claims/2/approve", json={})
+
+    asyncio.run(create_due_chores(database, date(2026, 3, 9)))
+
+    assert second_member.get("/api/chores").json()[0]["status"] == "open"
+
+
+@pytest.mark.usefixtures("second_member")
+def test_shared_recurring_chore_continues_without_a_former_member(
+    admin: TestClient, connection: sqlite3.Connection, database: Database
+) -> None:
+    admin.post("/api/admin/chores", json=SHARED | {"recurrence": WEEKLY})
+    connection.execute("UPDATE users SET role = 'admin' WHERE id = 3")
+
+    asyncio.run(create_due_chores(database, date(2026, 3, 9)))
+
+    latest = admin.get("/api/admin/chores").json()[-1]
+    assert [assignment["id"] for assignment in latest["assignments"]] == [2]
 
 
 def test_group_rejections_allow_resubmission_and_lock_reassignment(

@@ -99,6 +99,7 @@ BEGIN
     SELECT NEW.id, member_id, NEW.status
     FROM template_assignments
     JOIN chore_templates ON chore_templates.id = template_id
+    JOIN users ON users.id = member_id AND role = 'member'
     WHERE template_id = NEW.template_id AND assignment_mode = 'fixed'
     UNION ALL
     SELECT NEW.id, NEW.assignee_id, NEW.status
@@ -148,6 +149,8 @@ SELECT
         WHEN assignment.status = 'open' AND EXISTS (
             SELECT 1 FROM chores AS later
             WHERE later.template_id = chore.template_id AND later.due_on > chore.due_on
+        ) AND NOT EXISTS (
+            SELECT 1 FROM ledger_entries WHERE chore_id = chore.id
         ) THEN 'expired'
         ELSE assignment.status
     END AS status,

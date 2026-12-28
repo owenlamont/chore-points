@@ -88,9 +88,7 @@ async def create_due_chores(database: Database, today: date) -> RecurringRun:
 def _candidates(template: Template, member_ids: Sequence[int]) -> list[int]:
     first = template.assignee_ids[0]
     if template.assignment_mode is AssignmentMode.FIXED:
-        return (
-            template.assignee_ids
-            if set(template.assignee_ids) <= set(member_ids)
-            else []
-        )
+        return [
+            member_id for member_id in template.assignee_ids if member_id in member_ids
+        ]
     return sorted(member_ids, key=lambda member_id: (member_id < first, member_id))
