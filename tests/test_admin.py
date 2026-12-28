@@ -11,7 +11,7 @@ from chore_points.admin import router
 BINS: Final = {
     "title": "Take the bins out",
     "points": 5,
-    "assigneeId": 2,
+    "assigneeIds": [2],
     "dueOn": "2026-03-02",
 }
 WEEKLY_ROTATION: Final = {"everyDays": 7, "assignmentMode": "rotate"}
@@ -29,7 +29,11 @@ WEEKLY_ROTATION: Final = {"everyDays": 7, "assignmentMode": "rotate"}
 def test_members_are_refused_on_every_admin_route(
     member: TestClient, method: str, path: str
 ) -> None:
-    response = member.request(method, path.format(chore_id=1, cash_out_id=1), json={})
+    response = member.request(
+        method,
+        path.format(chore_id=1, cash_out_id=1, member_id=2, decision="approve"),
+        json={},
+    )
 
     assert response.status_code == 403
 
@@ -41,11 +45,28 @@ def test_only_members_are_offered_as_assignees(admin: TestClient) -> None:
     ]
 
 
+def expected_chore(template_id: int | None) -> dict[str, Any]:
+    return {
+        "id": 1,
+        "templateId": template_id,
+        "title": "Take the bins out",
+        "dueOn": "2026-03-02",
+        "points": 5,
+        "settled": False,
+        "canReassign": True,
+        "canEdit": True,
+        "assignmentMode": None if template_id is None else "rotate",
+        "assignments": [
+            {"id": 2, "displayName": "Member", "status": "open", "creditedPoints": None}
+        ],
+    }
+
+
 def test_one_off_chore_is_created_open_and_listed(admin: TestClient) -> None:
     created = admin.post("/api/admin/chores", json=BINS)
 
     assert created.status_code == 201
-    assert created.json() == BINS | {"id": 1, "templateId": None, "status": "open"}
+    assert created.json() == expected_chore(None)
     assert admin.get("/api/admin/chores").json() == [created.json()]
 
 
@@ -56,10 +77,10 @@ def test_recurring_chore_creates_a_template_and_its_first_chore(
         "/api/admin/chores", json=BINS | {"recurrence": WEEKLY_ROTATION}
     )
 
-    assert created.json() == BINS | {"id": 1, "templateId": 1, "status": "open"}
+    assert created.json() == expected_chore(1)
     assert [
         tuple(row) for row in connection.execute("SELECT * FROM chore_templates")
-    ] == [(1, "Take the bins out", 5, 7, "2026-03-02", "rotate", 2)]
+    ] == [(1, "Take the bins out", 5, 7, "2026-03-02", "rotate", 2, 0)]
 
 
 @pytest.mark.parametrize(
@@ -79,7 +100,7 @@ def test_chore_for_a_non_member_is_refused_and_leaves_nothing_behind(
 
     response = admin.post(
         "/api/admin/chores",
-        json=BINS | {"assigneeId": assignee_id, "recurrence": recurrence},
+        json=BINS | {"assigneeIds": [assignee_id], "recurrence": recurrence},
     )
 
     assert response.status_code == 422
@@ -105,10 +126,10 @@ def test_invalid_chore_is_refused(admin: TestClient, change: dict[str, Any]) -> 
 def test_open_chore_moves_to_another_member(admin: TestClient) -> None:
     admin.post("/api/admin/chores", json=BINS)
 
-    moved = admin.patch("/api/admin/chores/1", json={"assigneeId": 3})
+    moved = admin.patch("/api/admin/chores/1", json={"assigneeIds": [3]})
 
     assert moved.status_code == 200
-    assert moved.json()["assigneeId"] == 3
+    assert moved.json()["assignments"][0]["id"] == 3
 
 
 @pytest.mark.parametrize(
@@ -128,14 +149,14 @@ def test_refused_move_keeps_the_assignee(
     expected_status: int,
 ) -> None:
     admin.post("/api/admin/chores", json=BINS)
-    connection.execute("UPDATE chores SET status = ?", (status,))
+    connection.execute("UPDATE chore_assignments SET status = ?", (status,))
 
     response = admin.patch(
-        f"/api/admin/chores/{chore_id}", json={"assigneeId": assignee_id}
+        f"/api/admin/chores/{chore_id}", json={"assigneeIds": [assignee_id]}
     )
 
     assert response.status_code == expected_status
-    assert admin.get("/api/admin/chores").json()[0]["assigneeId"] == 2
+    assert admin.get("/api/admin/chores").json()[0]["assignments"][0]["id"] == 2
 
 
 def test_rate_is_stored_in_whole_cents(admin: TestClient) -> None:

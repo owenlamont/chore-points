@@ -11,9 +11,29 @@ const choreSchema = v.object({
 	templateId: v.nullable(v.number()),
 	title: v.string(),
 	points: v.number(),
-	assigneeId: v.number(),
 	dueOn: v.string(),
+	settled: v.boolean(),
+});
+const claimSchema = v.object({
 	status: v.picklist(["open", "submitted", "approved", "rejected", "expired"]),
+	creditedPoints: v.nullable(v.number()),
+});
+const assignmentSchema = v.object({
+	...memberSchema.entries,
+	...claimSchema.entries,
+});
+const adminChoreSchema = v.object({
+	...choreSchema.entries,
+	assignments: v.array(assignmentSchema),
+	canReassign: v.boolean(),
+	canEdit: v.boolean(),
+	assignmentMode: v.nullable(v.picklist(["fixed", "rotate"])),
+});
+const memberChoreSchema = v.object({
+	...choreSchema.entries,
+	...claimSchema.entries,
+	canSubmit: v.boolean(),
+	coAssigneeNames: v.array(v.string()),
 });
 const settingsSchema = v.object({ centsPerPoint: v.number() });
 
@@ -36,15 +56,15 @@ const memberCashOutSchema = v.object({
 
 export type User = v.InferOutput<typeof userSchema>;
 export type Member = v.InferOutput<typeof memberSchema>;
-export type Chore = v.InferOutput<typeof choreSchema>;
+export type Claim = v.InferOutput<typeof claimSchema>;
+export type AdminChore = v.InferOutput<typeof adminChoreSchema>;
+export type MemberChore = v.InferOutput<typeof memberChoreSchema>;
 export type Settings = v.InferOutput<typeof settingsSchema>;
 export type Balance = v.InferOutput<typeof balanceSchema>;
 export type CashOut = v.InferOutput<typeof cashOutSchema>;
 export type MemberCashOut = v.InferOutput<typeof memberCashOutSchema>;
-export type NewChore = Pick<
-	Chore,
-	"title" | "points" | "assigneeId" | "dueOn"
-> & {
+export type NewChore = Pick<AdminChore, "title" | "points" | "dueOn"> & {
+	assigneeIds: number[];
 	recurrence: {
 		everyDays: number;
 		assignmentMode: "fixed" | "rotate";
@@ -81,7 +101,7 @@ export const sessionEvents = new EventTarget();
 async function request<TOutput>(
 	path: string,
 	schema: v.GenericSchema<unknown, TOutput>,
-	write?: { method: "POST" | "PUT" | "PATCH"; body: unknown },
+	write?: { method: "POST" | "PUT" | "PATCH" | "DELETE"; body: unknown },
 ): Promise<TOutput> {
 	const authorization = { Authorization: `Bearer ${readToken() ?? ""}` };
 	const response = await fetch(
@@ -110,15 +130,18 @@ export const fetchMembers = () =>
 	request("/api/admin/members", v.array(memberSchema));
 
 export const fetchChores = () =>
-	request("/api/admin/chores", v.array(choreSchema));
+	request("/api/admin/chores", v.array(adminChoreSchema));
 
 export const createChore = (body: NewChore) =>
-	request("/api/admin/chores", choreSchema, { method: "POST", body });
+	request("/api/admin/chores", adminChoreSchema, { method: "POST", body });
 
-export const reassignChore = (choreId: number, assigneeId: number) =>
-	request(`/api/admin/chores/${choreId}`, choreSchema, {
+export const editChore = (
+	choreId: number,
+	body: Partial<Omit<NewChore, "recurrence">> & { scope?: "this" | "future" },
+) =>
+	request(`/api/admin/chores/${choreId}`, adminChoreSchema, {
 		method: "PATCH",
-		body: { assigneeId },
+		body,
 	});
 
 export const fetchSettings = () =>
@@ -127,17 +150,19 @@ export const fetchSettings = () =>
 export const updateSettings = (body: Settings) =>
 	request("/api/admin/settings", settingsSchema, { method: "PUT", body });
 
-export const approveChore = (choreId: number) =>
-	request(`/api/admin/chores/${choreId}/approve`, choreSchema, {
-		method: "POST",
-		body: {},
-	});
-
-export const rejectChore = (choreId: number) =>
-	request(`/api/admin/chores/${choreId}/reject`, choreSchema, {
-		method: "POST",
-		body: {},
-	});
+export const decideClaim = (
+	choreId: number,
+	memberId: number,
+	decision: "approve" | "reject",
+) =>
+	request(
+		`/api/admin/chores/${choreId}/claims/${memberId}/${decision}`,
+		adminChoreSchema,
+		{
+			method: "POST",
+			body: {},
+		},
+	);
 
 export const fetchCashOuts = () =>
 	request("/api/admin/cash-outs", v.array(memberCashOutSchema));
@@ -149,10 +174,10 @@ export const payCashOut = (cashOutId: number) =>
 	});
 
 export const fetchOwnChores = () =>
-	request("/api/chores", v.array(choreSchema));
+	request("/api/chores", v.array(memberChoreSchema));
 
 export const submitChore = (choreId: number) =>
-	request(`/api/chores/${choreId}/submit`, choreSchema, {
+	request(`/api/chores/${choreId}/submit`, memberChoreSchema, {
 		method: "POST",
 		body: {},
 	});
@@ -166,4 +191,10 @@ export const requestCashOut = (points: number) =>
 	request("/api/cash-outs", cashOutSchema, {
 		method: "POST",
 		body: { points },
+	});
+
+export const deleteChore = (id: number, scope: "this" | "future") =>
+	request(`/api/admin/chores/${id}`, v.object({ ids: v.array(v.number()) }), {
+		method: "DELETE",
+		body: { scope },
 	});

@@ -2,16 +2,16 @@ import { useEffect, useState } from "react";
 import {
 	type Balance,
 	type CashOut,
-	type Chore,
 	fetchBalance,
 	fetchOwnCashOuts,
 	fetchOwnChores,
+	type MemberChore,
 	submitChore,
 } from "./api";
 import { CashOutForm } from "./CashOutForm";
-import { formatDay, formatMoney, statusLabels } from "./labels";
+import { assignmentLabel, formatDay, formatMoney } from "./labels";
 
-type Account = { chores: Chore[]; balance: Balance; cashOuts: CashOut[] };
+type Account = { chores: MemberChore[]; balance: Balance; cashOuts: CashOut[] };
 
 export function MemberScreen() {
 	const [account, setAccount] = useState<Account | "loading" | "failed">(
@@ -48,7 +48,7 @@ function AccountView({ loaded }: { loaded: Account }) {
 	const update = (change: (latest: Account) => Partial<Account>) =>
 		setAccount((latest) => ({ ...latest, ...change(latest) }));
 
-	function handIn(chore: Chore) {
+	function handIn(chore: MemberChore) {
 		setSaving(true);
 		submitChore(chore.id)
 			.then((saved) => {
@@ -77,8 +77,7 @@ function AccountView({ loaded }: { loaded: Account }) {
 			},
 		}));
 
-	const isToDo = ({ status }: Chore) =>
-		status === "open" || status === "rejected";
+	const isToDo = ({ canSubmit }: MemberChore) => canSubmit;
 	const toDo = chores.filter(isToDo);
 	const handedIn = chores
 		.filter((chore) => !isToDo(chore) && chore.status !== "expired")
@@ -111,7 +110,7 @@ function AccountView({ loaded }: { loaded: Account }) {
 				</section>
 				{handedIn.length > 0 && (
 					<section className="chart" aria-labelledby="handed-in-heading">
-						<h3 id="handed-in-heading">Handed in</h3>
+						<h3 id="handed-in-heading">Chore history</h3>
 						<ul>
 							{handedIn.map((chore) => (
 								<ChoreRow key={chore.id} chore={chore} />
@@ -151,20 +150,24 @@ function AccountView({ loaded }: { loaded: Account }) {
 	);
 }
 
-type RowProps = { chore: Chore; children?: React.ReactNode };
+type RowProps = { chore: MemberChore; children?: React.ReactNode };
 
 function ChoreRow({ chore, children }: RowProps) {
 	return (
 		<li>
 			<span className="sticker">
-				{chore.points}
+				{chore.creditedPoints ?? chore.points}
 				<span className="visually-hidden"> points</span>
 			</span>
 			<div className="chore">
 				<strong>{chore.title}</strong>
+				{chore.coAssigneeNames.length > 0 && (
+					<span>With {chore.coAssigneeNames.join(", ")}</span>
+				)}
 				<span>
 					{formatDay(chore.dueOn)}
-					{chore.status !== "open" && `, ${statusLabels[chore.status]}`}
+					{(chore.status !== "open" || chore.settled) &&
+						`, ${assignmentLabel(chore, chore.settled)}`}
 				</span>
 			</div>
 			{children}

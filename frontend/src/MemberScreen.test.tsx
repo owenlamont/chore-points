@@ -1,14 +1,17 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { Balance, Chore } from "./api";
+import type { Balance, MemberChore } from "./api";
 import { MemberScreen } from "./MemberScreen";
 
-const bins: Chore = {
+const bins: MemberChore = {
 	id: 1,
 	templateId: null,
 	title: "Take the bins out",
 	points: 5,
-	assigneeId: 2,
+	settled: false,
+	canSubmit: true,
+	coAssigneeNames: [],
+	creditedPoints: null,
 	dueOn: "2026-03-02",
 	status: "open",
 };
@@ -43,7 +46,7 @@ test("hands in a chore and leaves the others to do", async () => {
 	answers["GET /api/chores"] = () =>
 		Response.json([bins, { ...bins, id: 2, title: "Mow" }]);
 	answers["POST /api/chores/1/submit"] = () =>
-		Response.json({ ...bins, status: "submitted" });
+		Response.json({ ...bins, status: "submitted", canSubmit: false });
 	render(<MemberScreen />);
 
 	fireEvent.click(
@@ -70,7 +73,7 @@ test("offers a rejected chore again and says so when that fails", async () => {
 
 test("leaves expired chores out", async () => {
 	answers["GET /api/chores"] = () =>
-		Response.json([{ ...bins, status: "expired" }]);
+		Response.json([{ ...bins, status: "expired", canSubmit: false }]);
 	render(<MemberScreen />);
 
 	expect(await screen.findByText(/Nothing left to hand in/)).toBeTruthy();
@@ -139,4 +142,39 @@ test("says so when the account can't be loaded", async () => {
 	render(<MemberScreen />);
 
 	expect(await screen.findByRole("alert")).toBeTruthy();
+});
+
+test("shows pending points, a paid share and a closed unclaimed chore", async () => {
+	answers["GET /api/chores"] = () =>
+		Response.json([
+			{
+				...bins,
+				status: "approved",
+				canSubmit: false,
+				coAssigneeNames: ["Alex"],
+			},
+			{
+				...bins,
+				id: 2,
+				title: "Sweep",
+				status: "approved",
+				canSubmit: false,
+				settled: true,
+				creditedPoints: 3,
+			},
+			{
+				...bins,
+				id: 3,
+				title: "Water the plants",
+				canSubmit: false,
+				settled: true,
+			},
+		]);
+	render(<MemberScreen />);
+
+	expect(await screen.findByText(/Approved · points pending/)).toBeTruthy();
+	expect(screen.getByText("With Alex")).toBeTruthy();
+	expect(screen.getByText(/Approved · 3 points/)).toBeTruthy();
+	expect(screen.getByText(/Closed · not handed in/)).toBeTruthy();
+	expect(screen.queryByRole("button", { name: /Hand in/ })).toBeNull();
 });

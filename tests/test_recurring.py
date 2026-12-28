@@ -66,6 +66,8 @@ def test_a_due_template_creates_its_chore_once(connection, add_template, run_on)
             "points": 5,
             "assignee_id": MEMBER_ID,
             "due_on": "2026-01-08",
+            "due_on_override": None,
+            "deleted": 0,
             "status": "open",
         }
     ]
@@ -122,3 +124,172 @@ def test_a_template_nobody_can_take_is_skipped_without_blocking_others(
             ),
         ),
     )
+
+
+def test_recurring_edit_preserves_identity_cron_and_expiry(admin, member, run_on):
+    chore = admin.post(
+        "/api/admin/chores",
+        json={
+            "title": "Bins",
+            "points": 5,
+            "dueOn": "2026-11-01",
+            "assigneeIds": [2],
+            "recurrence": {"everyDays": 1, "assignmentMode": "fixed"},
+        },
+    ).json()
+    edited = admin.patch(
+        f"/api/admin/chores/{chore['id']}",
+        json={"title": "Sweep", "points": 8, "dueOn": "2026-11-02"},
+    )
+    assert edited.status_code == 200
+    assert run_on("2026-11-01").created == 0
+    assert run_on("2026-11-02").created == 1
+    chores = member.get("/api/chores").json()
+    assert [
+        (chore["title"], chore["points"], chore["dueOn"], chore["status"])
+        for chore in chores
+    ] == [("Sweep", 8, "2026-11-02", "expired"), ("Bins", 5, "2026-11-02", "open")]
+
+
+def test_delete_this_keeps_schedule_and_delete_future_stops_it(admin, run_on):
+    add = admin.post(
+        "/api/admin/chores",
+        json={
+            "title": "Bins",
+            "points": 5,
+            "dueOn": "2026-11-01",
+            "assigneeIds": [2],
+            "recurrence": {"everyDays": 1, "assignmentMode": "fixed"},
+        },
+    ).json()
+    path = f"/api/admin/chores/{add['id']}"
+    assert admin.request("DELETE", path, json={}).status_code == 200
+    assert run_on("2026-11-01").created == 0
+    assert run_on("2026-11-02").created == 1
+    assert run_on("2026-11-03").created == 1
+    prior, latest = admin.get("/api/admin/chores").json()
+    assert (
+        admin.patch(f"/api/admin/chores/{prior['id']}", json={"points": 7}).status_code
+        == 409
+    )
+    assert (
+        admin.request(
+            "DELETE", f"/api/admin/chores/{latest['id']}", json={"scope": "future"}
+        ).status_code
+        == 200
+    )
+    assert run_on("2026-11-04").created == 0
+    assert [chore["id"] for chore in admin.get("/api/admin/chores").json()] == [
+        prior["id"]
+    ]
+
+
+def test_edit_future_fixed_updates_template_but_not_schedule(admin, run_on):
+    first = admin.post(
+        "/api/admin/chores",
+        json={
+            "title": "Bins",
+            "points": 5,
+            "dueOn": "2026-11-01",
+            "assigneeIds": [2],
+            "recurrence": {"everyDays": 1, "assignmentMode": "fixed"},
+        },
+    ).json()
+    assert (
+        admin.patch(
+            f"/api/admin/chores/{first['id']}",
+            json={
+                "scope": "future",
+                "title": "Sweep",
+                "points": 9,
+                "dueOn": "2026-11-20",
+                "assigneeIds": [3],
+            },
+        ).status_code
+        == 200
+    )
+    assert run_on("2026-11-01").created == 0
+    assert run_on("2026-11-02").created == 1
+    later, first = admin.get("/api/admin/chores").json()
+    assert first["dueOn"] == "2026-11-20"
+    assert [first["assignments"][0]["id"], later["assignments"][0]["id"]] == [3, 3]
+    assert (later["title"], later["points"], later["dueOn"]) == (
+        "Sweep",
+        9,
+        "2026-11-02",
+    )
+
+
+def test_delete_future_removes_later_instances_and_keeps_earlier_ones(admin, run_on):
+    chore = {"title": "Bins", "points": 5, "dueOn": "2026-11-01", "assigneeIds": [2]}
+    daily = {"everyDays": 1, "assignmentMode": "fixed"}
+    admin.post("/api/admin/chores", json=chore | {"recurrence": daily})
+    admin.post("/api/admin/chores", json=chore | {"title": "Unrelated"})
+    run_on("2026-11-02")
+    run_on("2026-11-03")
+
+    deleted = admin.request("DELETE", "/api/admin/chores/3", json={"scope": "future"})
+
+    assert deleted.json() == {"ids": [3, 4]}
+    assert [row["id"] for row in admin.get("/api/admin/chores").json()] == [1, 2]
+    assert run_on("2026-11-04").created == 0
+
+
+@pytest.fixture
+def daily_chore(admin) -> str:
+    created = admin.post(
+        "/api/admin/chores",
+        json={
+            "title": "Bins",
+            "points": 5,
+            "dueOn": "2026-11-01",
+            "assigneeIds": [2, 3],
+            "recurrence": {"everyDays": 1, "assignmentMode": "fixed"},
+        },
+    )
+    return f"/api/admin/chores/{created.json()['id']}"
+
+
+def test_renaming_a_series_keeps_its_assignees(admin, run_on, daily_chore):
+    admin.patch(daily_chore, json={"scope": "future", "title": "Sweep"})
+    run_on("2026-11-02")
+
+    latest = admin.get("/api/admin/chores").json()[-1]
+    assert latest["title"] == "Sweep"
+    assert [assignment["id"] for assignment in latest["assignments"]] == [2, 3]
+
+
+def test_refused_series_edit_leaves_later_instances_unchanged(
+    admin, run_on, daily_chore
+):
+    refused = admin.patch(
+        daily_chore, json={"scope": "future", "title": "Sweep", "assigneeIds": [99]}
+    )
+    run_on("2026-11-02")
+
+    assert refused.status_code == 422
+    assert [chore["title"] for chore in admin.get("/api/admin/chores").json()] == [
+        "Bins",
+        "Bins",
+    ]
+
+
+def test_deleting_the_latest_instance_leaves_the_previous_one_expired(
+    admin, member, run_on, daily_chore
+):
+    run_on("2026-11-02")
+    admin.request("DELETE", "/api/admin/chores/2", json={})
+
+    assert [chore["status"] for chore in member.get("/api/chores").json()] == [
+        "expired"
+    ]
+
+
+def test_deleting_a_deleted_instance_does_not_stop_the_series(
+    admin, run_on, daily_chore
+):
+    admin.request("DELETE", daily_chore, json={})
+    again = admin.request("DELETE", daily_chore, json={"scope": "future"})
+
+    assert again.status_code == 404
+    assert run_on("2026-11-02").created == 1

@@ -14,7 +14,7 @@ from chore_points.runtime import Database
 BINS: Final = {
     "title": "Take the bins out",
     "points": 50,
-    "assigneeId": 2,
+    "assigneeIds": [2],
     "dueOn": "2026-03-02",
 }
 
@@ -40,7 +40,7 @@ def submitted_chore(
 def fifty_points(
     admin: TestClient, submitted_chore: dict[str, str | int | None]
 ) -> None:
-    admin.post(f"/api/admin/chores/{submitted_chore['id']}/approve", json={})
+    admin.post(f"/api/admin/chores/{submitted_chore['id']}/claims/2/approve", json={})
 
 
 @pytest.fixture
@@ -70,9 +70,12 @@ def test_undone_recurring_chore_expires_when_the_next_is_created(
     start_next_week()
 
     assert member.post("/api/chores/1/submit", json={}).status_code == 409
-    moved = admin.patch("/api/admin/chores/1", json={"assigneeId": 3})
+    moved = admin.patch("/api/admin/chores/1", json={"assigneeIds": [3]})
     assert moved.status_code == 409
-    assert statuses(admin, "/api/admin/chores") == ["expired", "open"]
+    assert [
+        chore["assignments"][0]["status"]
+        for chore in admin.get("/api/admin/chores").json()
+    ] == ["expired", "open"]
     assert statuses(member, "/api/chores") == ["expired", "open"]
     assert member.post("/api/chores/2/submit", json={}).status_code == 200
 
@@ -88,10 +91,13 @@ def test_chore_handed_in_on_time_outlives_its_period(
     member.post("/api/chores/1/submit", json={})
     start_next_week()
 
-    settled = admin.post(f"/api/admin/chores/1/{decision}", json={})
+    settled = admin.post(f"/api/admin/chores/1/claims/2/{decision}", json={})
 
     assert settled.status_code == 200
-    assert statuses(member, "/api/chores") == [settled.json()["status"], "open"]
+    assert statuses(member, "/api/chores") == [
+        settled.json()["assignments"][0]["status"],
+        "open",
+    ]
 
 
 @pytest.mark.usefixtures("weekly_chore")
@@ -100,7 +106,7 @@ def test_chore_sent_back_after_its_period_can_be_handed_in_again(
 ) -> None:
     member.post("/api/chores/1/submit", json={})
     start_next_week()
-    admin.post("/api/admin/chores/1/reject", json={})
+    admin.post("/api/admin/chores/1/claims/2/reject", json={})
 
     assert member.post("/api/chores/1/submit", json={}).status_code == 200
 
@@ -132,7 +138,9 @@ def test_chore_that_is_not_the_members_looks_missing(
     response = other_member.post(f"/api/chores/{chore_id}/submit", json={})
 
     assert response.status_code == 404
-    assert admin.get("/api/admin/chores").json()[0]["status"] == "open"
+    assert (
+        admin.get("/api/admin/chores").json()[0]["assignments"][0]["status"] == "open"
+    )
 
 
 @pytest.mark.usefixtures("submitted_chore")
@@ -144,10 +152,10 @@ def test_chore_cannot_be_submitted_twice(member: TestClient) -> None:
 def test_approval_credits_once_however_often_it_is_sent(
     admin: TestClient, member: TestClient
 ) -> None:
-    first = admin.post("/api/admin/chores/1/approve", json={})
-    second = admin.post("/api/admin/chores/1/approve", json={})
+    first = admin.post("/api/admin/chores/1/claims/2/approve", json={})
+    second = admin.post("/api/admin/chores/1/claims/2/approve", json={})
 
-    assert first.json()["status"] == "approved"
+    assert first.json()["assignments"][0]["status"] == "approved"
     assert second.status_code == 409
     assert member.get("/api/balance").json()["earnedPoints"] == 50
 
@@ -157,22 +165,26 @@ def test_failed_credit_leaves_the_chore_unapproved(
     admin: TestClient, connection: sqlite3.Connection
 ) -> None:
     connection.execute(
-        "INSERT INTO ledger_entries (member_id, points, chore_id) VALUES (2, 50, 1)"
+        "CREATE TRIGGER fail_credit BEFORE INSERT ON ledger_entries "
+        "BEGIN SELECT RAISE(ABORT, 'credit failed'); END"
     )
 
-    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
-        admin.post("/api/admin/chores/1/approve", json={})
+    with pytest.raises(sqlite3.IntegrityError, match="credit failed"):
+        admin.post("/api/admin/chores/1/claims/2/approve", json={})
 
-    assert admin.get("/api/admin/chores").json()[0]["status"] == "submitted"
+    assert (
+        admin.get("/api/admin/chores").json()[0]["assignments"][0]["status"]
+        == "submitted"
+    )
 
 
 @pytest.mark.usefixtures("submitted_chore")
 def test_rejected_chore_credits_nothing_and_can_be_submitted_again(
     admin: TestClient, member: TestClient
 ) -> None:
-    rejected = admin.post("/api/admin/chores/1/reject", json={})
+    rejected = admin.post("/api/admin/chores/1/claims/2/reject", json={})
 
-    assert rejected.json()["status"] == "rejected"
+    assert rejected.json()["assignments"][0]["status"] == "rejected"
     assert member.get("/api/balance").json()["earnedPoints"] == 0
     assert member.post("/api/chores/1/submit", json={}).status_code == 200
 
@@ -189,7 +201,7 @@ def test_rejected_chore_credits_nothing_and_can_be_submitted_again(
 def test_only_submitted_chores_can_be_settled(
     admin: TestClient, decision: str, chore_id: int, expected_status: int
 ) -> None:
-    response = admin.post(f"/api/admin/chores/{chore_id}/{decision}", json={})
+    response = admin.post(f"/api/admin/chores/{chore_id}/claims/2/{decision}", json={})
 
     assert response.status_code == expected_status
 

@@ -3,24 +3,18 @@ from enum import StrEnum
 from typing import Annotated, Final
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import Field, StringConstraints
+from pydantic import Field, field_validator, Json, model_validator, StringConstraints
+from pydantic_core import to_json
 
 from chore_points.api_model import APIModel
+from chore_points.chore_models import Chore, chore_sql, ChoreStatus
 from chore_points.identity import CurrentUser, Role
-from chore_points.runtime import Database, QueryResult, RequestEnv, Row, Statement
+from chore_points.runtime import Database, RequestEnv, Row, Statement
 
 
 class AssignmentMode(StrEnum):
     FIXED = "fixed"
     ROTATE = "rotate"
-
-
-class ChoreStatus(StrEnum):
-    OPEN = "open"
-    SUBMITTED = "submitted"
-    APPROVED = "approved"
-    REJECTED = "rejected"
-    EXPIRED = "expired"
 
 
 class Member(APIModel):
@@ -33,28 +27,88 @@ class Recurrence(APIModel):
     assignment_mode: AssignmentMode
 
 
+type AssigneeIds = Annotated[list[int], Field(min_length=1)]
+type ChoreTitle = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+]
+type ChorePoints = Annotated[int, Field(ge=1, le=10_000)]
+
+
 class NewChore(APIModel):
-    title: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
-    ]
-    points: Annotated[int, Field(ge=1, le=10_000)]
-    assignee_id: int
+    assignee_ids: AssigneeIds
+    title: ChoreTitle
+    points: ChorePoints
     due_on: date
     recurrence: Recurrence | None = None
 
+    @field_validator("assignee_ids")
+    @classmethod
+    def _distinct_assignees(cls, ids: list[int]) -> list[int]:
+        return _distinct_assignees(ids)
 
-class Chore(APIModel):
-    id: int
-    template_id: int | None
-    title: str
-    points: int
-    assignee_id: int
-    due_on: date
+    @model_validator(mode="after")
+    def _one_rotation_starter(self) -> NewChore:
+        if (
+            self.recurrence is not None
+            and self.recurrence.assignment_mode is AssignmentMode.ROTATE
+            and len(self.assignee_ids) != 1
+        ):
+            raise ValueError("Rotation needs exactly one starting member")
+        return self
+
+
+def _distinct_assignees(ids: list[int]) -> list[int]:
+    if len(set(ids)) != len(ids):
+        raise ValueError("Choose distinct assignees")
+    return ids
+
+
+class ChoreScope(StrEnum):
+    THIS = "this"
+    FUTURE = "future"
+
+
+class DeleteScope(APIModel):
+    scope: ChoreScope = ChoreScope.THIS
+
+
+class DeletedChores(APIModel):
+    ids: tuple[int, ...]
+
+
+class ChoreEdit(DeleteScope):
+    assignee_ids: AssigneeIds | None = None
+    title: ChoreTitle | None = None
+    points: ChorePoints | None = None
+    due_on: date | None = None
+
+    @model_validator(mode="after")
+    def _validate_edit(self) -> ChoreEdit:
+        values = self.model_dump(
+            exclude_unset=True, include={"assignee_ids", "title", "points", "due_on"}
+        )
+        if not values or None in values.values():
+            raise ValueError("Supply at least one edit and omit unchanged fields")
+        if self.assignee_ids is not None:
+            _distinct_assignees(self.assignee_ids)
+        return self
+
+
+class Assignment(Member):
     status: ChoreStatus
+    credited_points: int | None
 
 
-class Reassignment(APIModel):
-    assignee_id: int
+class AdminChore(Chore):
+    assignments: Json[list[Assignment]]
+    can_reassign: bool
+    can_edit: bool
+    assignment_mode: AssignmentMode | None
+
+
+class Decision(StrEnum):
+    APPROVE = "approve"
+    REJECT = "reject"
 
 
 class CashOut(APIModel):
@@ -102,170 +156,209 @@ async def list_members(env: RequestEnv) -> list[Member]:
 
 
 @router.get("/chores")
-async def list_chores(env: RequestEnv) -> list[Chore]:
-    """List every chore, whatever its status.
+async def list_chores(env: RequestEnv) -> list[AdminChore]:
+    """List all chores with each assignment.
 
     Returns:
         Chores in due-date order.
     """
     found = await env.DB.prepare(
-        "SELECT id, template_id, title, points, assignee_id, due_on, status "
-        "FROM chore_states ORDER BY due_on, id"
+        "SELECT * FROM admin_chore_details ORDER BY due_on, id"
     ).all()
-    return [Chore.model_validate(row) for row in found["results"]]
+    return [AdminChore.model_validate(row) for row in found["results"]]
 
 
 @router.post("/chores", status_code=status.HTTP_201_CREATED)
-async def create_chore(chore: NewChore, env: RequestEnv) -> Chore:
-    """Create a one-off chore, or a recurring one along with its first instance.
+async def create_chore(chore: NewChore, env: RequestEnv) -> AdminChore:
+    """Create a chore and, when requested, its recurring template.
 
     Returns:
-        The chore due on the requested date.
+        The first instance with its assignments.
 
     Raises:
-        HTTPException: 422 when the assignee is not a member.
+        HTTPException: 422 when an assignee is not a member.
     """
+    ids = to_json(chore.assignee_ids).decode()
+    values = (chore.title, chore.points, ids, chore.due_on.isoformat())
+    database = env.DB
     if chore.recurrence is None:
-        row = await _insert_one_off(env.DB, chore)
+        writes = [
+            database.prepare(chore_sql("create_chore")).bind(*values),
+            database.prepare(chore_sql("add_chore_assignees")).bind(ids),
+        ]
     else:
-        row = await _insert_recurring(env.DB, chore, chore.recurrence)
-    if row is None:
+        writes = [
+            database.prepare(chore_sql("create_template")).bind(
+                *values,
+                chore.recurrence.every_days,
+                chore.recurrence.assignment_mode.value,
+            ),
+            database.prepare(chore_sql("add_template_assignees")).bind(ids),
+            database.prepare(chore_sql("first_instance")).bind(ids),
+        ]
+    read = database.prepare(
+        "SELECT * FROM admin_chore_details WHERE id = last_insert_rowid()"
+    )
+    inserted, *_, found = await database.batch([*writes, read])
+    if not inserted["results"]:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, _NOT_A_MEMBER)
-    return Chore.model_validate(row)
-
-
-async def _insert_one_off(database: Database, chore: NewChore) -> Row | None:
-    return (
-        await database.prepare(
-            "INSERT INTO chores (title, points, assignee_id, due_on) "
-            "SELECT ?, ?, id, ? FROM users WHERE id = ? AND role = 'member' "
-            "RETURNING id, template_id, title, points, assignee_id, due_on, status"
-        )
-        .bind(chore.title, chore.points, chore.due_on.isoformat(), chore.assignee_id)
-        .first()
-    )
-
-
-async def _insert_recurring(
-    database: Database, chore: NewChore, recurrence: Recurrence
-) -> Row | None:
-    insert_template = database.prepare(
-        "INSERT INTO chore_templates "
-        "(title, points, every_days, starts_on, assignment_mode, assignee_id) "
-        "SELECT ?, ?, ?, ?, ?, id FROM users WHERE id = ? AND role = 'member'"
-    ).bind(
-        chore.title,
-        chore.points,
-        recurrence.every_days,
-        chore.due_on.isoformat(),
-        recurrence.assignment_mode.value,
-        chore.assignee_id,
-    )
-    # Repeats the member test, or a refused template would copy an older one.
-    insert_first_chore = database.prepare(
-        "INSERT INTO chores (template_id, title, points, assignee_id, due_on) "
-        "SELECT template.id, title, points, assignee_id, starts_on "
-        "FROM chore_templates AS template JOIN users ON users.id = assignee_id "
-        "WHERE assignee_id = ? AND role = 'member' "
-        "ORDER BY template.id DESC LIMIT 1 "
-        "RETURNING id, template_id, title, points, assignee_id, due_on, status"
-    ).bind(chore.assignee_id)
-    _, first_chore = await database.batch([insert_template, insert_first_chore])
-    return next(iter(first_chore["results"]), None)
+    return AdminChore.model_validate(found["results"][0])
 
 
 @router.patch("/chores/{chore_id}")
-async def reassign_chore(
-    chore_id: int, reassignment: Reassignment, env: RequestEnv
-) -> Chore:
-    """Move an open chore to another member.
+async def edit_chore(chore_id: int, edit: ChoreEdit, env: RequestEnv) -> AdminChore:
+    """Edit a chore before settlement or expiry.
 
     Returns:
-        The chore with its new assignee.
+        The updated chore and assignments.
 
     Raises:
-        HTTPException: 404 for an unknown chore, 409 once it is no longer open, 422 when
-            the assignee is not a member.
+        HTTPException: 409 for a locked edit or 422 for an invalid scope or assignee.
     """
-    moved = (
-        await env.DB.prepare(
-            "UPDATE chores SET assignee_id = users.id FROM users "
-            "WHERE chores.id = (SELECT id FROM chore_states "
-            "WHERE id = ? AND status = 'open') "
-            "AND users.id = ? AND role = 'member' "
-            "RETURNING id, template_id, title, points, assignee_id, due_on, status"
+    ids = to_json(edit.assignee_ids or []).decode()
+    database = env.DB
+    future = edit.scope is ChoreScope.FUTURE
+    values = (
+        chore_id,
+        edit.title,
+        edit.points,
+        edit.due_on.isoformat() if edit.due_on else None,
+        ids,
+        int(future),
+    )
+    guard = chore_sql("editable_chore")
+    writes = [database.prepare(guard + chore_sql("edit_chore")).bind(*values)]
+    if future:
+        writes += [
+            database.prepare(guard + chore_sql(name)).bind(*values)
+            for name in (
+                "edit_template",
+                "clear_template_assignees",
+                "replace_template_assignees",
+            )
+        ]
+    if edit.assignee_ids is not None:
+        writes.extend(
+            [
+                database.prepare(guard + chore_sql("clear_assignees")).bind(*values),
+                database.prepare(chore_sql("replace_assignees")).bind(chore_id, ids),
+            ]
         )
-        .bind(chore_id, reassignment.assignee_id)
-        .first()
+    edited, *_, found = await database.batch(
+        [*writes, _admin_chore(database, chore_id)]
     )
-    if moved is not None:
-        return Chore.model_validate(moved)
-    current = (
-        await env.DB.prepare("SELECT status FROM chore_states WHERE id = ?")
-        .bind(chore_id)
-        .first()
-    )
-    if current is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such chore")
-    if current["status"] != ChoreStatus.OPEN:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Only open chores can move")
+    current = _known_chore(found["results"])
+    if edited["results"]:
+        return current
+    _check_scope(current, edit.scope)
+    if (
+        future
+        and edit.assignee_ids is not None
+        and current.assignment_mode is AssignmentMode.ROTATE
+    ):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Future rotation assignees cannot change",
+        )
+    if not current.can_edit or (
+        edit.assignee_ids is not None and not current.can_reassign
+    ):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "The chore or its assignees can no longer be edited",
+        )
     raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, _NOT_A_MEMBER)
 
 
-@router.post("/chores/{chore_id}/approve")
-async def approve_chore(chore_id: int, env: RequestEnv) -> Chore:
-    """Approve a submitted chore and credit its points to the assignee.
+def _check_scope(chore: AdminChore, scope: ChoreScope) -> None:
+    """Validate whether the requested scope applies.
 
-    Refuses with 404 for an unknown chore and 409 for one not awaiting approval.
+    Raises:
+        HTTPException: 422 when a one-off chore is given future scope.
+    """
+    if scope is ChoreScope.FUTURE and chore.template_id is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Only recurring chores have future instances",
+        )
+
+
+@router.delete("/chores/{chore_id}")
+async def delete_chore(
+    chore_id: int, env: RequestEnv, options: DeleteScope | None = None
+) -> DeletedChores:
+    """Hide one chore, or stop its series and hide every instance from it onwards.
 
     Returns:
-        The approved chore.
+        The IDs of the deleted chores.
     """
-    credit = env.DB.prepare(
-        "INSERT INTO ledger_entries (member_id, points, chore_id) "
-        "SELECT assignee_id, points, id FROM chores "
-        "WHERE id = ? AND status = 'submitted'"
-    ).bind(chore_id)
-    approve = _settle_statement(env.DB, chore_id, ChoreStatus.APPROVED)
-    _, approved = await env.DB.batch([credit, approve])
-    return await _settled_chore(env.DB, chore_id, approved)
-
-
-@router.post("/chores/{chore_id}/reject")
-async def reject_chore(chore_id: int, env: RequestEnv) -> Chore:
-    """Send a submitted chore back without crediting anything.
-
-    Refuses with 404 for an unknown chore and 409 for one not awaiting approval.
-
-    Returns:
-        The rejected chore, which its assignee can submit again.
-    """
-    rejected = await _settle_statement(env.DB, chore_id, ChoreStatus.REJECTED).all()
-    return await _settled_chore(env.DB, chore_id, rejected)
-
-
-def _settle_statement(
-    database: Database, chore_id: int, outcome: ChoreStatus
-) -> Statement:
-    return database.prepare(
-        "UPDATE chores SET status = ? WHERE id = ? AND status = 'submitted' "
-        "RETURNING id, template_id, title, points, assignee_id, due_on, status"
-    ).bind(outcome.value, chore_id)
-
-
-async def _settled_chore(
-    database: Database, chore_id: int, settled: QueryResult
-) -> Chore:
-    for row in settled["results"]:
-        return Chore.model_validate(row)
-    known = (
-        await database.prepare("SELECT id FROM chores WHERE id = ?")
-        .bind(chore_id)
-        .first()
+    scope = (options or DeleteScope()).scope
+    future = scope is ChoreScope.FUTURE
+    database = env.DB
+    statements = [_admin_chore(database, chore_id)]
+    if future:
+        statements.append(
+            database.prepare(
+                "UPDATE chore_templates SET stopped = 1 WHERE id = "
+                "(SELECT template_id FROM chores WHERE id = ? AND NOT deleted)"
+            ).bind(chore_id)
+        )
+    statements.append(
+        database.prepare(chore_sql("delete_chores")).bind(chore_id, int(future))
     )
-    if known is None:
+    found, *_, deleted = await database.batch(statements)
+    _check_scope(_known_chore(found["results"]), scope)
+    return DeletedChores.model_validate(
+        {"ids": [row["id"] for row in deleted["results"]]}
+    )
+
+
+@router.post("/chores/{chore_id}/claims/{member_id}/{decision}")
+async def decide_claim(
+    chore_id: int, member_id: int, decision: Decision, env: RequestEnv
+) -> AdminChore:
+    """Decide one pending claim and settle the chore if ready.
+
+    Returns:
+        The chore and every current assignment state.
+
+    Raises:
+        HTTPException: 404 for an unknown claim or 409 when it is no longer pending.
+    """
+    outcome = _DECISION_OUTCOMES[decision]
+    database = env.DB
+    decided, found = await database.batch(
+        [
+            database.prepare(chore_sql("decide_claim")).bind(
+                outcome.value, chore_id, member_id
+            ),
+            _admin_chore(database, chore_id),
+        ]
+    )
+    current = _known_chore(found["results"])
+    if decided["results"]:
+        return current
+    if member_id not in {assignment.id for assignment in current.assignments}:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such assignment")
+    raise HTTPException(status.HTTP_409_CONFLICT, "This claim isn't awaiting approval")
+
+
+_DECISION_OUTCOMES: Final = {
+    Decision.APPROVE: ChoreStatus.APPROVED,
+    Decision.REJECT: ChoreStatus.REJECTED,
+}
+
+
+def _admin_chore(database: Database, chore_id: int) -> Statement:
+    return database.prepare("SELECT * FROM admin_chore_details WHERE id = ?").bind(
+        chore_id
+    )
+
+
+def _known_chore(rows: list[Row]) -> AdminChore:
+    if not rows:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such chore")
-    raise HTTPException(status.HTTP_409_CONFLICT, "This chore isn't awaiting approval")
+    return AdminChore.model_validate(rows[0])
 
 
 @router.get("/cash-outs")

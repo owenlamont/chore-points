@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone
 from typing import Final
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Json
 
 from chore_points.admin import AssignmentMode, Member
 from chore_points.runtime import Database, Statement
@@ -16,7 +16,7 @@ class Template(BaseModel, frozen=True):
     every_days: int
     starts_on: date
     assignment_mode: AssignmentMode
-    assignee_id: int
+    assignee_ids: Json[list[int]]
 
 
 class SkippedTemplate(BaseModel, frozen=True):
@@ -50,8 +50,9 @@ async def create_due_chores(database: Database, today: date) -> RecurringRun:
     found_templates, found_members = await database.batch(
         [
             database.prepare(
-                "SELECT id, every_days, starts_on, assignment_mode, assignee_id "
-                "FROM chore_templates WHERE starts_on <= ? ORDER BY id"
+                "SELECT id, every_days, starts_on, assignment_mode, assignee_ids "
+                "FROM recurring_templates WHERE starts_on <= ? AND id IN "
+                "(SELECT id FROM chore_templates WHERE NOT stopped) ORDER BY id"
             ).bind(today.isoformat()),
             database.prepare(
                 "SELECT id, display_name FROM users WHERE role = 'member'"
@@ -73,7 +74,8 @@ async def create_due_chores(database: Database, today: date) -> RecurringRun:
         inserts.append(
             database.prepare(
                 "INSERT INTO chores (template_id, title, points, assignee_id, due_on) "
-                "SELECT id, title, points, ?, ? FROM chore_templates WHERE id = ? "
+                "SELECT id, title, points, ?, ? FROM chore_templates "
+                "WHERE id = ? AND NOT stopped "
                 "ON CONFLICT (template_id, due_on) DO NOTHING RETURNING id"
             ).bind(candidates[turn % len(candidates)], due_on.isoformat(), template.id)
         )
@@ -86,7 +88,9 @@ async def create_due_chores(database: Database, today: date) -> RecurringRun:
 
 
 def _candidates(template: Template, member_ids: Sequence[int]) -> list[int]:
-    first = template.assignee_id
+    first = template.assignee_ids[0]
     if template.assignment_mode is AssignmentMode.FIXED:
-        return [member_id for member_id in member_ids if member_id == first]
+        return [
+            member_id for member_id in template.assignee_ids if member_id in member_ids
+        ]
     return sorted(member_ids, key=lambda member_id: (member_id < first, member_id))
