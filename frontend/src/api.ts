@@ -197,3 +197,29 @@ export const deleteChore = (id: number, scope: "this" | "future") =>
 		method: "DELETE",
 		body: { scope },
 	});
+
+const mcpTokenSchema = v.object({
+	id: v.number(),
+	name: v.string(),
+	expiresAt: v.number(),
+});
+const issuedTokenSchema = v.object({
+	...mcpTokenSchema.entries,
+	token: v.string(),
+});
+export type McpToken = v.InferOutput<typeof mcpTokenSchema>;
+
+export const fetchMcpTokens = () =>
+	request("/api/admin/mcp-tokens", v.array(mcpTokenSchema));
+
+export const issueMcpToken = (name: string) =>
+	request("/api/admin/mcp-tokens", issuedTokenSchema, {
+		method: "POST",
+		body: { name },
+	});
+
+export const revokeMcpToken = (id: number) =>
+	request(`/api/admin/mcp-tokens/${id}`, mcpTokenSchema, {
+		method: "DELETE",
+		body: {},
+	});

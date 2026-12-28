@@ -156,15 +156,23 @@ async def list_members(env: RequestEnv) -> list[Member]:
 
 
 @router.get("/chores")
-async def list_chores(env: RequestEnv) -> list[AdminChore]:
+async def list_chores(
+    env: RequestEnv, claim_status: ChoreStatus | None = None
+) -> list[AdminChore]:
     """List all chores with each assignment.
 
     Returns:
         Chores in due-date order.
     """
-    found = await env.DB.prepare(
-        "SELECT * FROM admin_chore_details ORDER BY due_on, id"
-    ).all()
+    found = (
+        await env.DB.prepare(
+            "SELECT * FROM admin_chore_details AS chore WHERE ?1 IS NULL OR EXISTS ("
+            "SELECT 1 FROM assignment_states WHERE chore_id = chore.id "
+            "AND status = ?1) ORDER BY due_on, id"
+        )
+        .bind(claim_status)
+        .all()
+    )
     return [AdminChore.model_validate(row) for row in found["results"]]
 
 
