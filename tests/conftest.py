@@ -1,8 +1,11 @@
+from base64 import urlsafe_b64encode
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
+from hashlib import sha256
 from pathlib import Path
 import sqlite3
 from typing import Final
+from urllib.parse import parse_qs, urlsplit
 
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
@@ -12,6 +15,7 @@ from jwt.algorithms import RSAAlgorithm
 from pydantic_core import to_json
 import pytest
 
+from chore_points import agent_sessions, agents
 from chore_points.app import create_app
 from chore_points.runtime import QueryResult, Row, SQLValue
 
@@ -190,3 +194,65 @@ def admin(sign_in: Callable[[str], TestClient]) -> TestClient:
 @pytest.fixture
 def member(sign_in: Callable[[str], TestClient]) -> TestClient:
     return sign_in(MEMBER_EMAIL)
+
+
+@dataclass(slots=True)
+class Clock:
+    now: int
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
+    clock = Clock(YEAR_2000)
+    for module in (agent_sessions, agents):
+        monkeypatch.setattr(module, "time", lambda: float(clock.now))
+    return clock
+
+
+@pytest.fixture
+def code_verifier() -> str:
+    return "v" * 43
+
+
+@pytest.fixture
+def authorization_request(anonymous: TestClient, code_verifier: str) -> dict[str, str]:
+    redirect_uri = "http://localhost:4000/callback"
+    registered = anonymous.post(
+        "/api/oauth/register",
+        json={"client_name": "Agent", "redirect_uris": [redirect_uri]},
+    )
+    return {
+        "response_type": "code",
+        "client_id": registered.json()["client_id"],
+        "redirect_uri": redirect_uri,
+        "code_challenge": urlsafe_b64encode(sha256(code_verifier.encode()).digest())
+        .rstrip(b"=")
+        .decode(),
+        "code_challenge_method": "S256",
+        "state": "a&b",
+        "resource": "https://chores.example.com/api/mcp",
+    }
+
+
+@pytest.fixture
+def agent_tokens(
+    admin: TestClient,
+    anonymous: TestClient,
+    clock: Clock,
+    authorization_request: dict[str, str],
+    code_verifier: str,
+) -> dict[str, str]:
+    approved = admin.post("/api/admin/agents", json=authorization_request).json()
+    [code] = parse_qs(urlsplit(approved["redirectUrl"]).query)["code"]
+    response = anonymous.post(
+        "/api/oauth/token",
+        data={
+            "grant_type": "authorization_code",
+            "code": code,
+            "client_id": authorization_request["client_id"],
+            "redirect_uri": authorization_request["redirect_uri"],
+            "code_verifier": code_verifier,
+        },
+    )
+    response.raise_for_status()
+    return response.json()

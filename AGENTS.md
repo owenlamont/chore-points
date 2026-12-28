@@ -69,11 +69,21 @@ Cloudflare dashboard and the owner's 1Password; the repo carries only placeholde
 
 - All browser API routes use the browser router's dependencies in `create_app`.
   Require a verified Google ID token for a known user and same-origin JSON for writes.
-- Browser admin routes also require the user's current admin role. Token management
-  uses the same browser guards and scopes listing and revocation to the token's owner.
+- Browser admin routes also require the user's current admin role. Approving, listing
+  and disconnecting agents use the same guards, scoped to the signed-in admin.
 - MCP lives at `/api/mcp` on its own router. Validate any supplied Origin and require
-  an active MCP token owned by a current admin for each JSON-RPC request. Each
-  credential is accepted only on its own API.
+  an access token from a live session owned by a current admin for each JSON-RPC
+  request. Each credential is accepted only on its own API.
+- Only these routes take no credential. Never add another without a reason as strong:
+  - `/.well-known/oauth-protected-resource/api/mcp` and
+    `/.well-known/oauth-authorization-server` publish fixed, public metadata.
+  - `POST /api/oauth/register` stores nothing. The client ID is the registration
+    itself, unsigned, so approval checks its redirect URIs again.
+  - `POST /api/oauth/token` acts only on a live code with its PKCE verifier, or a
+    session's refresh token.
+- Send codes only to `oauth_client.py`'s redirect allowlist, matched whole. Refuse
+  anything else on the page, never by redirecting.
+- Store only digests of codes and tokens, and keep both out of logs and errors.
 - Take identity and role from the route's authentication dependency, never from
   request data.
 - Member routes read and change only claims belonging to `CurrentUser`. Members can see

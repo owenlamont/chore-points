@@ -63,13 +63,14 @@ export function AgentAccess() {
 				<ul>
 					{agents.map((agent) => (
 						<li key={agent.id}>
+							<strong>{agent.name}</strong>
 							<span>
-								<strong>{agent.name}</strong>
-								{` · Signed in ${formatDate(agent.signedInAt)} · Expires ${formatDate(agent.expiresAt)}`}
+								{`Signed in ${formatDate(agent.signedInAt)} · Expires ${formatDate(agent.expiresAt)}`}
 							</span>
 							<button
 								type="button"
 								className="secondary"
+								aria-label={`Disconnect ${agent.name}`}
 								disabled={busy}
 								onClick={() => void disconnect(agent)}
 							>

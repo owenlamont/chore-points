@@ -44,7 +44,7 @@ const sweep: AdminChore = {
 	],
 };
 
-let answers: Record<string, () => Response>;
+let answers: Record<string, () => Response | Promise<Response>>;
 let writes: { route: string; body: unknown }[];
 
 beforeEach(() => {
@@ -428,106 +428,83 @@ test("preserves a one-off chore when deletion fails", async () => {
 	expect(screen.getByLabelText("Delete “Take the bins out”")).toBeTruthy();
 });
 
-test("creates a token, copies it once and revokes it", async () => {
-	const token = { id: 1, name: "Agent", expiresAt: 1900000000 };
-	answers["GET /api/admin/mcp-tokens"] = () => Response.json([]);
-	answers["POST /api/admin/mcp-tokens"] = () =>
-		Response.json({ ...token, token: "example-token" });
-	answers["DELETE /api/admin/mcp-tokens/1"] = () => Response.json(token);
+const codex = {
+	id: 7,
+	name: "Codex",
+	signedInAt: 1900000000,
+	expiresAt: 1901209600,
+};
+
+test("copies the MCP address and disconnects an agent", async () => {
+	answers["GET /api/admin/agents"] = () => Response.json([codex]);
+	answers["DELETE /api/admin/agents/7"] = () => Response.json(codex);
 	const copy = vi.fn().mockResolvedValue(undefined);
 	vi.stubGlobal("navigator", { clipboard: { writeText: copy } });
 	const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
 	vi.stubGlobal("confirm", confirm);
 	render(<AdminScreen />);
-	fireEvent.click(
-		await screen.findByRole("button", { name: "Manage access tokens" }),
-	);
-	fireEvent.change(screen.getByRole("textbox", { name: "Token name" }), {
-		target: { value: "Agent" },
+
+	const address = `${window.location.origin}/api/mcp`;
+	expect(await screen.findByDisplayValue(address)).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Copy address" }));
+	expect(await screen.findByText("Address copied.")).toBeTruthy();
+	expect(copy).toHaveBeenCalledWith(address);
+
+	const disconnect = await screen.findByRole("button", {
+		name: "Disconnect Codex",
 	});
-	const create = screen.getByRole<HTMLButtonElement>("button", {
-		name: "Create token",
-	});
-	await waitFor(() => expect(create.disabled).toBe(false));
-	fireEvent.click(create);
-	expect(await screen.findByDisplayValue("example-token")).toBeTruthy();
-	fireEvent.click(screen.getByRole("button", { name: "Copy token" }));
-	expect(await screen.findByText("Token copied.")).toBeTruthy();
-	expect(copy).toHaveBeenCalledWith("example-token");
-	fireEvent.click(screen.getByRole("button", { name: "Dismiss token" }));
-	expect(screen.queryByDisplayValue("example-token")).toBeNull();
-	const revoke = screen.getByRole("button", { name: "Revoke Agent" });
-	fireEvent.click(revoke);
-	expect(writes).toHaveLength(1);
-	fireEvent.click(revoke);
-	await waitFor(() =>
-		expect(screen.queryByRole("button", { name: "Revoke Agent" })).toBeNull(),
-	);
-	expect(confirm).toHaveBeenCalledTimes(2);
-	expect(writes[1]).toEqual({
-		route: "DELETE /api/admin/mcp-tokens/1",
-		body: {},
-	});
-	fireEvent.click(screen.getByRole("button", { name: "Hide access tokens" }));
-	expect(screen.queryByRole("textbox", { name: "Token name" })).toBeNull();
+	const signedIn = new Date(codex.signedInAt * 1000).toLocaleDateString();
+	const expires = new Date(codex.expiresAt * 1000).toLocaleDateString();
+	expect(
+		screen.getByText(`Signed in ${signedIn} · Expires ${expires}`),
+	).toBeTruthy();
+	fireEvent.click(disconnect);
+	expect(writes).toHaveLength(0);
+	fireEvent.click(disconnect);
+	await waitFor(() => expect(screen.queryByText("Codex")).toBeNull());
+	expect(writes).toEqual([{ route: "DELETE /api/admin/agents/7", body: {} }]);
 });
 
-test("reports token list, issue, copy and revoke errors", async () => {
-	const token = { id: 1, name: "Agent", expiresAt: 1900000000 };
-	render(<AdminScreen />);
-	fireEvent.click(
-		await screen.findByRole("button", { name: "Manage access tokens" }),
-	);
-	expect(await screen.findByText("Couldn't load access tokens.")).toBeTruthy();
-	fireEvent.click(screen.getByRole("button", { name: "Hide access tokens" }));
-	answers["GET /api/admin/mcp-tokens"] = () => Response.json([token]);
+test("reports agent copy and disconnect errors", async () => {
+	answers["GET /api/admin/agents"] = () => Response.json([codex]);
 	vi.stubGlobal("confirm", vi.fn().mockReturnValue(true));
 	vi.stubGlobal("navigator", {
 		clipboard: {
 			writeText: vi.fn().mockRejectedValue(new Error("clipboard unavailable")),
 		},
 	});
-	fireEvent.click(screen.getByRole("button", { name: "Manage access tokens" }));
-	const revoke = await screen.findByRole<HTMLButtonElement>("button", {
-		name: "Revoke Agent",
-	});
-	await waitFor(() => expect(revoke.disabled).toBe(false));
-	fireEvent.click(revoke);
+	render(<AdminScreen />);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Disconnect Codex" }),
+	);
 	expect(
-		await screen.findByText("Couldn't revoke the access token."),
+		await screen.findByText("Couldn't disconnect the agent."),
 	).toBeTruthy();
-	fireEvent.change(screen.getByRole("textbox", { name: "Token name" }), {
-		target: { value: "Agent" },
-	});
-	const create = screen.getByRole("button", { name: "Create token" });
-	fireEvent.click(create);
-	expect(
-		await screen.findByText("Couldn't create the access token."),
-	).toBeTruthy();
-	answers["POST /api/admin/mcp-tokens"] = () =>
-		Response.json({ ...token, id: 2, token: "example-token" });
-	fireEvent.click(create);
-	fireEvent.click(await screen.findByRole("button", { name: "Copy token" }));
+	expect(screen.getByText("Codex")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Copy address" }));
 	expect(await screen.findByText(/Select and copy it manually/)).toBeTruthy();
 });
 
+test("reports a failed agent list", async () => {
+	render(<AdminScreen />);
+	expect(
+		await screen.findByText("Couldn't load connected agents."),
+	).toBeTruthy();
+});
+
 test.each([200, 503])(
-	"ignores token list HTTP %s after closing controls",
+	"ignores agent list HTTP %s after leaving the screen",
 	async (status) => {
 		const pending = Promise.withResolvers<Response>();
-		render(<AdminScreen />);
-		const open = await screen.findByRole("button", {
-			name: "Manage access tokens",
-		});
-		vi.mocked(fetch).mockImplementationOnce(() => pending.promise);
-		fireEvent.click(open);
-		fireEvent.click(screen.getByRole("button", { name: "Hide access tokens" }));
+		answers["GET /api/admin/agents"] = () => pending.promise;
+		const { unmount } = render(<AdminScreen />);
+		await screen.findByText("Agent access");
+		unmount();
 		await act(async () => {
 			pending.resolve(Response.json([], { status }));
 			await pending.promise;
 		});
-		expect(screen.queryByRole("textbox", { name: "Token name" })).toBeNull();
-		expect(screen.queryByText("Couldn't load access tokens.")).toBeNull();
+		expect(screen.queryByText("Couldn't load connected agents.")).toBeNull();
 	},
 );
 

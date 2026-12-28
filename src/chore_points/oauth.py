@@ -152,25 +152,21 @@ async def token(request: Request, env: RequestEnv) -> JSONResponse:
     resource = mcp_url(request)
     if grant.resource not in {None, resource}:
         return _error("invalid_target")
-    match grant:
-        case CodeGrant():
-            tokens = await redeem_code(
-                env.DB,
-                grant.code,
-                CodeRequest(
-                    client_id=grant.client_id,
-                    redirect_uri=grant.redirect_uri,
-                    code_challenge=s256_challenge(grant.code_verifier),
-                    resource=resource,
-                ),
-            )
-        case RefreshGrant():
-            tokens = await refresh(
-                env.DB,
-                grant.refresh_token,
+    if isinstance(grant, CodeGrant):
+        tokens = await redeem_code(
+            env.DB,
+            grant.code,
+            CodeRequest(
                 client_id=grant.client_id,
+                redirect_uri=grant.redirect_uri,
+                code_challenge=s256_challenge(grant.code_verifier),
                 resource=resource,
-            )
+            ),
+        )
+    else:
+        tokens = await refresh(
+            env.DB, grant.refresh_token, client_id=grant.client_id, resource=resource
+        )
     if tokens is None:
         return _error("invalid_grant")
     return JSONResponse(

@@ -30,8 +30,8 @@ def test_writes_need_a_matching_origin_and_a_json_body(
     expected_status: int,
 ) -> None:
     response = anonymous.post(
-        "/api/admin/mcp-tokens",
-        content='{"name":"Agent"}',
+        "/api/admin/chores",
+        content='{"title":"Bins","points":1,"dueOn":"2026-11-01","assigneeIds":[2]}',
         headers={
             "Authorization": f"Bearer {make_token(email='admin@example.com')}",
             "Origin": origin,
