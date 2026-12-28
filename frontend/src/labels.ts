@@ -1,12 +1,12 @@
-import type { Chore } from "./api";
+import type { Claim } from "./api";
 
-export const statusLabels = {
+const statusLabels = {
 	open: "To do",
 	submitted: "Waiting for approval",
 	approved: "Approved",
 	rejected: "Not approved",
 	expired: "Expired",
-} as const satisfies Record<Chore["status"], string>;
+} as const satisfies Record<Claim["status"], string>;
 
 const dayFormat = new Intl.DateTimeFormat(undefined, {
 	weekday: "long",
@@ -21,4 +21,17 @@ export function formatDay(isoDate: string): string {
 
 export function formatMoney(cents: number): string {
 	return `$${(cents / 100).toFixed(2)}`;
+}
+
+export function assignmentLabel(
+	{ status, creditedPoints }: Claim,
+	settled: boolean,
+): string {
+	if (status === "approved") {
+		return creditedPoints === null
+			? "Approved · points pending"
+			: `Approved · ${creditedPoints} points`;
+	}
+	if (status === "open" && settled) return "Closed · not handed in";
+	return statusLabels[status];
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-	type Chore,
+	type AdminChore,
 	fetchCashOuts,
 	fetchChores,
 	fetchMembers,
@@ -16,12 +16,12 @@ import { RateForm } from "./RateForm";
 
 type Household = {
 	members: Member[];
-	chores: Chore[];
+	chores: AdminChore[];
 	settings: Settings;
 	cashOuts: MemberCashOut[];
 };
 
-function byDueDate(first: Chore, second: Chore): number {
+function byDueDate(first: AdminChore, second: AdminChore): number {
 	return first.dueOn.localeCompare(second.dueOn) || first.id - second.id;
 }
 
@@ -60,7 +60,7 @@ export function AdminScreen() {
 		setHousehold((latest) =>
 			typeof latest === "string" ? latest : { ...latest, ...change(latest) },
 		);
-	const saveChore = (saved: Chore) =>
+	const saveChore = (saved: AdminChore) =>
 		update((latest) => ({
 			chores: [
 				...latest.chores.filter(({ id }) => id !== saved.id),

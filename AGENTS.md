@@ -5,8 +5,10 @@ Guidance on how to navigate and modify this codebase.
 ## What This App Does
 
 chore-points is a household chore tracker. Admins assign one-off and recurring chores
-to members, members submit completed chores, admins approve them for points, and
-members cash points in for money at a configurable rate. It runs as one Cloudflare
+to one or more members. Members submit their own claims, admins decide each claim, and
+members cash points in for money at a configurable rate. A chore settles when at least
+one claim is approved and no claims remain pending. Each approved member earns an equal
+share, rounded up. The app runs as one Cloudflare
 Python Worker (FastAPI) that serves a React frontend from Workers Static Assets, with
 state in D1 and sign-in through Google.
 
@@ -69,9 +71,10 @@ Cloudflare dashboard and the owner's 1Password; the repo carries only placeholde
   token for a known user, and same-origin JSON for writes. Never add a route outside them.
 - Admin routes go on `admin.router`, which refuses members.
 - Take identity and role from `CurrentUser`, never from request data.
-- Member routes read and change only rows belonging to `CurrentUser`.
-- Points change only by adding a `ledger_entries` row; read totals from the `balances`
-  view and never store one.
+- Member routes read and change only claims belonging to `CurrentUser`. Members can see
+  co-assignee display names on their own chores.
+- Points change only by appending ledger entries. Settlement credits each approved
+  member atomically with the final decision. Read totals from the `balances` view.
 - Never add an authentication bypass for development; use `scripts/dev_identity.py`.
 
 ## Code Style

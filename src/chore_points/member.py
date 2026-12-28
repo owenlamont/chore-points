@@ -1,10 +1,11 @@
 from typing import Annotated, Final
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import Field
+from pydantic import Field, Json
 
-from chore_points.admin import CashOut, Chore
+from chore_points.admin import CashOut
 from chore_points.api_model import APIModel
+from chore_points.chore_models import Chore, chore_sql, ChoreStatus
 from chore_points.identity import CurrentUser
 from chore_points.runtime import RequestEnv
 
@@ -23,55 +24,62 @@ class NewCashOut(APIModel):
 router: Final = APIRouter(prefix="/api")
 
 
+class MemberChore(Chore):
+    status: ChoreStatus
+    credited_points: int | None
+    can_submit: bool
+    co_assignee_names: Json[list[str]]
+
+
+_MEMBER_CHORES: Final = (
+    "SELECT id, template_id, title, points, due_on, status, settled, "
+    "credited_points, can_submit, co_assignee_names FROM member_chore_details"
+)
+
+
 @router.get("/chores")
-async def list_own_chores(user: CurrentUser, env: RequestEnv) -> list[Chore]:
-    """List the signed-in user's chores, whatever their status.
+async def list_own_chores(user: CurrentUser, env: RequestEnv) -> list[MemberChore]:
+    """List the signed-in member's assignments.
 
     Returns:
-        Chores in due-date order.
+        The member's assignments in due-date order.
     """
     found = (
         await env.DB.prepare(
-            "SELECT id, template_id, title, points, assignee_id, due_on, status "
-            "FROM chore_states WHERE assignee_id = ? ORDER BY due_on, id"
+            _MEMBER_CHORES + " WHERE member_id = ? ORDER BY due_on, id"
         )
         .bind(user.id)
         .all()
     )
-    return [Chore.model_validate(row) for row in found["results"]]
+    return [MemberChore.model_validate(row) for row in found["results"]]
 
 
 @router.post("/chores/{chore_id}/submit")
-async def submit_chore(chore_id: int, user: CurrentUser, env: RequestEnv) -> Chore:
-    """Hand in one of the signed-in user's chores, including one sent back earlier.
+async def submit_chore(
+    chore_id: int, user: CurrentUser, env: RequestEnv
+) -> MemberChore:
+    """Hand in the signed-in member's own assignment.
 
     Returns:
-        The chore, now waiting for approval.
+        The submitted assignment.
 
     Raises:
-        HTTPException: 404 for an unknown chore or someone else's, 409 when it is
-            already submitted or approved, or has expired.
+        HTTPException: 404 for an unknown or unassigned chore, 409 when ineligible.
     """
-    submitted = (
-        await env.DB.prepare(
-            "UPDATE chores SET status = 'submitted' "
-            "WHERE id = (SELECT id FROM chore_states "
-            "WHERE id = ? AND assignee_id = ? AND status IN ('open', 'rejected')) "
-            "RETURNING id, template_id, title, points, assignee_id, due_on, status"
-        )
-        .bind(chore_id, user.id)
-        .first()
+    database = env.DB
+    submitted, found = await database.batch(
+        [
+            database.prepare(chore_sql("submit_claim")).bind(chore_id, user.id),
+            database.prepare(_MEMBER_CHORES + " WHERE id = ? AND member_id = ?").bind(
+                chore_id, user.id
+            ),
+        ]
     )
-    if submitted is not None:
-        return Chore.model_validate(submitted)
-    own_chore = (
-        await env.DB.prepare("SELECT id FROM chores WHERE id = ? AND assignee_id = ?")
-        .bind(chore_id, user.id)
-        .first()
-    )
-    if own_chore is None:
+    if not found["results"]:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such chore")
-    raise HTTPException(status.HTTP_409_CONFLICT, "This chore can't be handed in")
+    if not submitted["results"]:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This chore can't be handed in")
+    return MemberChore.model_validate(found["results"][0])
 
 
 @router.get("/balance")

@@ -1,12 +1,18 @@
 import { type SubmitEvent, useState } from "react";
-import { type Chore, createChore, type Member, type NewChore } from "./api";
+import { AssigneeFields, readAssignees } from "./AssigneeFields";
+import {
+	type AdminChore,
+	createChore,
+	type Member,
+	type NewChore,
+} from "./api";
 
 function readChore(form: FormData): NewChore {
 	const everyDays = Number(form.get("everyDays"));
 	return {
 		title: String(form.get("title")),
 		points: Number(form.get("points")),
-		assigneeId: Number(form.get("assigneeId")),
+		assigneeIds: readAssignees(form),
 		dueOn: String(form.get("dueOn")),
 		recurrence:
 			everyDays === 0
@@ -24,22 +30,29 @@ function today(): string {
 	return `${now.getFullYear()}-${month}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-type Props = { members: Member[]; onCreated: (chore: Chore) => void };
+type Props = { members: Member[]; onCreated: (chore: AdminChore) => void };
 
 export function ChoreForm({ members, onCreated }: Props) {
 	const [repeats, setRepeats] = useState(false);
+	const [rotates, setRotates] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [message, setMessage] = useState("");
 
 	function submit(event: SubmitEvent<HTMLFormElement>) {
 		event.preventDefault();
 		const form = event.currentTarget;
+		const chore = readChore(new FormData(form));
+		if (chore.assigneeIds.length === 0) {
+			setMessage("Choose at least one assignee.");
+			return;
+		}
 		setSaving(true);
-		createChore(readChore(new FormData(form)))
+		createChore(chore)
 			.then((chore) => {
 				onCreated(chore);
 				form.reset();
 				setRepeats(false);
+				setRotates(false);
 				setMessage(`Added “${chore.title}”.`);
 			})
 			.catch(() =>
@@ -69,20 +82,14 @@ export function ChoreForm({ members, onCreated }: Props) {
 				</label>
 			</div>
 			<label>
-				Who does it
-				<select name="assigneeId">
-					{members.map(({ id, displayName }) => (
-						<option key={id} value={id}>
-							{displayName}
-						</option>
-					))}
-				</select>
-			</label>
-			<label>
 				How often
 				<select
 					name="everyDays"
-					onChange={(event) => setRepeats(event.currentTarget.value !== "0")}
+					onChange={(event) => {
+						const repeats = event.currentTarget.value !== "0";
+						setRepeats(repeats);
+						if (!repeats) setRotates(false);
+					}}
 				>
 					<option value="0">Just once</option>
 					<option value="1">Every day</option>
@@ -92,9 +99,32 @@ export function ChoreForm({ members, onCreated }: Props) {
 			</label>
 			{repeats && (
 				<label className="check">
-					<input name="rotate" type="checkbox" />
+					<input
+						name="rotate"
+						type="checkbox"
+						checked={rotates}
+						onChange={(event) => setRotates(event.currentTarget.checked)}
+					/>
 					Take turns, starting with this person
 				</label>
+			)}
+			{rotates ? (
+				<label>
+					Starting member
+					<select name="assigneeId">
+						{members.map(({ id, displayName }) => (
+							<option key={id} value={id}>
+								{displayName}
+							</option>
+						))}
+					</select>
+				</label>
+			) : (
+				<AssigneeFields
+					members={members}
+					selected={members.slice(0, 1).map(({ id }) => id)}
+					label="Who does it"
+				/>
 			)}
 			<button type="submit" disabled={saving}>
 				Add chore

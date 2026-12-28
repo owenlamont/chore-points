@@ -1,51 +1,58 @@
-import { useState } from "react";
+import { type SubmitEvent, useState } from "react";
+import { AssigneeFields, readAssignees } from "./AssigneeFields";
 import {
-	approveChore,
-	type Chore,
+	type AdminChore,
+	decideClaim,
 	type Member,
 	reassignChore,
-	rejectChore,
 } from "./api";
-import { formatDay, statusLabels } from "./labels";
+import { assignmentLabel, formatDay } from "./labels";
 
 type Props = {
-	chores: Chore[];
+	chores: AdminChore[];
 	members: Member[];
-	onChanged: (chore: Chore) => void;
+	onChanged: (chore: AdminChore) => void;
 };
 
 export function ChoreChart({ chores, members, onChanged }: Props) {
 	const [message, setMessage] = useState("");
-	const [settling, setSettling] = useState(false);
-	const nameOf = (memberId: number) =>
-		members.find(({ id }) => id === memberId)?.displayName ?? "Someone else";
+	const [saving, setSaving] = useState(false);
 
-	function move(chore: Chore, assigneeId: number) {
-		reassignChore(chore.id, assigneeId)
-			.then((moved) => {
-				onChanged(moved);
-				setMessage(`Moved “${moved.title}” to ${nameOf(moved.assigneeId)}.`);
+	function save(change: Promise<AdminChore>, success: string, failure: string) {
+		setSaving(true);
+		change
+			.then((chore) => {
+				onChanged(chore);
+				setMessage(success);
 			})
-			.catch(() =>
-				setMessage(
-					`Couldn't move “${chore.title}”. Reload to see its latest state.`,
-				),
-			);
+			.catch(() => setMessage(failure))
+			.finally(() => setSaving(false));
 	}
 
-	function settle(chore: Chore, decide: typeof approveChore) {
-		setSettling(true);
-		decide(chore.id)
-			.then((settled) => {
-				onChanged(settled);
-				setMessage(`${statusLabels[settled.status]}: “${settled.title}”.`);
-			})
-			.catch(() =>
-				setMessage(
-					`Couldn't update “${chore.title}”. Reload to see its latest state.`,
-				),
-			)
-			.finally(() => setSettling(false));
+	function move(event: SubmitEvent<HTMLFormElement>, chore: AdminChore) {
+		event.preventDefault();
+		const ids = readAssignees(new FormData(event.currentTarget));
+		if (ids.length === 0) {
+			setMessage("Choose at least one assignee.");
+			return;
+		}
+		save(
+			reassignChore(chore.id, ids),
+			`Saved assignees for “${chore.title}”.`,
+			`Couldn't move “${chore.title}”. Reload to see its latest state.`,
+		);
+	}
+
+	function decide(
+		chore: AdminChore,
+		member: Member,
+		decision: "approve" | "reject",
+	) {
+		save(
+			decideClaim(chore.id, member.id, decision),
+			`Saved ${member.displayName}’s claim for “${chore.title}”.`,
+			`Couldn't update “${chore.title}”. Reload to see its latest state.`,
+		);
 	}
 
 	const days = Map.groupBy(chores, ({ dueOn }) => dueOn);
@@ -61,58 +68,84 @@ export function ChoreChart({ chores, members, onChanged }: Props) {
 					<h3 id={`due-${dueOn}`}>{formatDay(dueOn)}</h3>
 					<ul>
 						{due.map((chore) => (
-							<li key={chore.id}>
+							<li key={chore.id} className="admin-chore">
 								<span className="sticker">
 									{chore.points}
 									<span className="visually-hidden"> points</span>
 								</span>
 								<div className="chore">
 									<strong>{chore.title}</strong>
-									<span>
-										{statusLabels[chore.status]}
-										{chore.templateId !== null && ", repeats"}
-									</span>
+									{chore.templateId !== null && <span>Repeats</span>}
 								</div>
-								{chore.status === "open" ? (
-									<select
-										aria-label={`Who does “${chore.title}”`}
-										value={chore.assigneeId}
-										onChange={(event) =>
-											move(chore, Number(event.currentTarget.value))
-										}
-									>
-										{members.map(({ id, displayName }) => (
-											<option key={id} value={id}>
-												{displayName}
-											</option>
-										))}
-									</select>
-								) : (
-									<div className="decision">
-										<span>{nameOf(chore.assigneeId)}</span>
-										{chore.status === "submitted" && (
-											<>
-												<button
-													type="button"
-													disabled={settling}
-													aria-label={`Approve “${chore.title}”`}
-													onClick={() => settle(chore, approveChore)}
-												>
-													Approve
-												</button>
-												<button
-													type="button"
-													className="secondary"
-													disabled={settling}
-													aria-label={`Reject “${chore.title}”`}
-													onClick={() => settle(chore, rejectChore)}
-												>
-													Reject
-												</button>
-											</>
+								<div className="claim-list">
+									{chore.assignments.some(
+										({ status }) => status === "submitted",
+									) &&
+										chore.assignments.some(
+											({ status }) => status === "open" || status === "expired",
+										) && (
+											<p>
+												Not handed in:{" "}
+												{chore.assignments
+													.filter(
+														({ status }) =>
+															status === "open" || status === "expired",
+													)
+													.map(({ displayName }) => displayName)
+													.join(", ")}
+												.
+											</p>
 										)}
-									</div>
-								)}
+									{chore.assignments.map((assignment) => (
+										<div className="decision" key={assignment.id}>
+											<span>
+												<strong>{assignment.displayName}</strong> ·{" "}
+												{assignmentLabel(assignment, chore.settled)}
+											</span>
+											{assignment.status === "submitted" && (
+												<>
+													<button
+														type="button"
+														disabled={saving}
+														aria-label={`Approve ${assignment.displayName}’s claim for “${chore.title}”`}
+														onClick={() => decide(chore, assignment, "approve")}
+													>
+														Approve
+													</button>
+													<button
+														type="button"
+														className="secondary"
+														disabled={saving}
+														aria-label={`Reject ${assignment.displayName}’s claim for “${chore.title}”`}
+														onClick={() => decide(chore, assignment, "reject")}
+													>
+														Reject
+													</button>
+												</>
+											)}
+										</div>
+									))}
+									{chore.canReassign && (
+										<form
+											className="reassign"
+											onSubmit={(event) => move(event, chore)}
+											key={chore.assignments.map(({ id }) => id).join(",")}
+										>
+											<AssigneeFields
+												members={members}
+												selected={chore.assignments.map(({ id }) => id)}
+												label={`Who does “${chore.title}”`}
+											/>
+											<button
+												type="submit"
+												className="secondary"
+												disabled={saving}
+											>
+												Save assignees
+											</button>
+										</form>
+									)}
+								</div>
 							</li>
 						))}
 					</ul>

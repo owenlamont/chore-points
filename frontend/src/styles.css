@@ -263,3 +263,36 @@ button:disabled {
 		grid-column: 3;
 	}
 }
+
+.assignees {
+	margin: 0;
+	padding: 0.3rem 0.6rem;
+	min-inline-size: 0;
+	border: 1px solid var(--quiet);
+	border-radius: 0.4rem;
+}
+
+.assignees .check {
+	min-height: 2.75rem;
+}
+
+.assignees input {
+	flex: 0 0 auto;
+	accent-color: var(--pine);
+}
+
+.chart li.admin-chore {
+	grid-template-columns: auto minmax(0, 1fr);
+}
+
+.chart li > .claim-list {
+	grid-column: 1 / -1;
+	display: grid;
+	gap: 0.6rem;
+	overflow-wrap: anywhere;
+}
+
+.reassign {
+	padding: 0;
+	gap: 0.5rem;
+}

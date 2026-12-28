@@ -39,15 +39,29 @@ pnpm --dir frontend dev
 serves the certs that verify it, so the Worker checks identity locally exactly as it
 does in production.
 
+## Shared chores
+
+Assign a chore to one or more members. Each member hands in their own work, and an
+admin approves or rejects each claim. The chore settles once at least one claim is
+approved and every submitted claim has a decision. Until then, approved claims show
+that points are pending, and members can hand in rejected claims again.
+
+At settlement, the approved members split the points equally, rounded up for each
+member. A sole approved member earns all the points. The admin can see who has not
+handed in before approving a lone claim. Once settled, the chore closes to further
+claims. Reassigning replaces the whole assignee set before anyone has handed in.
+
 ## Recurring chores
 
 A Cron Trigger runs daily at midnight UTC+8 and creates each recurring chore due on the
 date starting then. Running it again creates nothing new. Each run logs one JSON line
 with the number created and any template skipped because nobody can take it.
 
-A recurring chore still to do expires once its next one is created: it can't be handed
-in or reassigned, and only the admin screen still shows it. One handed in, or sent back
-by an admin, never expires, and neither does a one-off chore.
+A fixed recurring chore gives every instance to the same set of members. Rotation
+starts with one member, then assigns one member per instance. When the next instance
+is created, each unclaimed assignment on the previous instance expires. Submitted and
+rejected claims remain available for review or resubmission until settlement. The admin
+screen keeps expired assignments visible. One-off chores do not expire.
 
 To run the trigger against the local Worker:
 

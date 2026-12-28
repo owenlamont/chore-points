@@ -4,23 +4,40 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AdminScreen } from "./AdminScreen";
-import type { Chore } from "./api";
+import type { AdminChore } from "./api";
 
 const members = [
 	{ id: 2, displayName: "Sam" },
 	{ id: 3, displayName: "Alex" },
 ];
-const bins: Chore = {
+const bins: AdminChore = {
 	id: 1,
 	templateId: null,
 	title: "Take the bins out",
 	points: 5,
-	assigneeId: 2,
+
 	dueOn: "2026-03-02",
-	status: "open",
+	settled: false,
+	canReassign: true,
+	assignments: [
+		{ id: 2, displayName: "Sam", status: "open", creditedPoints: null },
+	],
+};
+
+const sweep: AdminChore = {
+	...bins,
+	id: 2,
+	title: "Sweep",
+	templateId: 1,
+	canReassign: false,
+	assignments: [
+		{ id: 2, displayName: "Sam", status: "submitted", creditedPoints: null },
+		{ id: 3, displayName: "Alex", status: "open", creditedPoints: null },
+	],
 };
 
 let answers: Record<string, () => Response>;
@@ -30,11 +47,7 @@ beforeEach(() => {
 	writes = [];
 	answers = {
 		"GET /api/admin/members": () => Response.json(members),
-		"GET /api/admin/chores": () =>
-			Response.json([
-				bins,
-				{ ...bins, id: 2, title: "Sweep", status: "submitted", templateId: 1 },
-			]),
+		"GET /api/admin/chores": () => Response.json([bins, sweep]),
 		"GET /api/admin/settings": () => Response.json({ centsPerPoint: 10 }),
 		"GET /api/admin/cash-outs": () => Response.json([]),
 	};
@@ -51,23 +64,33 @@ afterEach(cleanup);
 test("offers a new assignee only for open chores", async () => {
 	render(<AdminScreen />);
 
-	expect(await screen.findByLabelText(/Who does “Take the bins/)).toBeTruthy();
-	expect(screen.queryByLabelText(/Who does “Sweep/)).toBeNull();
-	expect(screen.getByText("Waiting for approval, repeats")).toBeTruthy();
+	expect(
+		await screen.findByRole("group", { name: /Who does “Take the bins/ }),
+	).toBeTruthy();
+	expect(screen.queryByRole("group", { name: /Who does “Sweep/ })).toBeNull();
+	expect(screen.getByText("Not handed in: Alex.")).toBeTruthy();
 });
 
 test("moves a chore to the chosen member", async () => {
 	answers["PATCH /api/admin/chores/1"] = () =>
-		Response.json({ ...bins, assigneeId: 3 });
+		Response.json({
+			...bins,
+			assignments: [
+				{ id: 3, displayName: "Alex", status: "open", creditedPoints: null },
+			],
+		});
 	render(<AdminScreen />);
 
-	fireEvent.change(await screen.findByLabelText(/Who does “Take the bins/), {
-		target: { value: "3" },
-	});
+	const picker = within(
+		await screen.findByRole("group", { name: /Who does “Take the bins/ }),
+	);
+	fireEvent.click(picker.getByRole("checkbox", { name: "Sam" }));
+	fireEvent.click(picker.getByRole("checkbox", { name: "Alex" }));
+	fireEvent.click(screen.getByRole("button", { name: "Save assignees" }));
 
-	expect(await screen.findByText(/Moved .* to Alex/)).toBeTruthy();
+	expect(await screen.findByText(/Saved assignees/)).toBeTruthy();
 	expect(writes).toEqual([
-		{ route: "PATCH /api/admin/chores/1", body: { assigneeId: 3 } },
+		{ route: "PATCH /api/admin/chores/1", body: { assigneeIds: [3] } },
 	]);
 });
 
@@ -75,12 +98,18 @@ test("keeps the assignee when a move is refused", async () => {
 	answers["PATCH /api/admin/chores/1"] = () =>
 		new Response(null, { status: 409 });
 	render(<AdminScreen />);
-	const picker = await screen.findByLabelText(/Who does “Take the bins/);
+	const picker = await screen.findByRole("group", {
+		name: /Who does “Take the bins/,
+	});
 
-	fireEvent.change(picker, { target: { value: "3" } });
+	fireEvent.click(within(picker).getByRole("checkbox", { name: "Alex" }));
+	fireEvent.click(screen.getByRole("button", { name: "Save assignees" }));
 
 	expect(await screen.findByText(/Couldn't move/)).toBeTruthy();
-	expect(picker).toHaveProperty("value", "2");
+	expect(within(picker).getByRole("checkbox", { name: "Sam" })).toHaveProperty(
+		"checked",
+		true,
+	);
 });
 
 test("creates a weekly chore that members take in turns", async () => {
@@ -101,11 +130,14 @@ test("creates a weekly chore that members take in turns", async () => {
 	fireEvent.click(screen.getByLabelText(/Take turns/));
 	fireEvent.click(screen.getByRole("button", { name: "Add chore" }));
 
-	expect(await screen.findByLabelText("Who does “Mow”")).toBeTruthy();
+	expect(
+		await screen.findByRole("group", { name: "Who does “Mow”" }),
+	).toBeTruthy();
 	expect(writes[0]?.body).toEqual({
 		title: "Mow",
 		points: 9,
-		assigneeId: 2,
+		assigneeIds: [2],
+
 		dueOn: "2026-03-05",
 		recurrence: { everyDays: 7, assignmentMode: "rotate" },
 	});
@@ -156,11 +188,25 @@ test("explains what to do in a household without members", async () => {
 
 test("names a chore whose assignee is no longer a member", async () => {
 	answers["GET /api/admin/chores"] = () =>
-		Response.json([{ ...bins, status: "approved", assigneeId: 9 }]);
+		Response.json([
+			{
+				...bins,
+				canReassign: false,
+				settled: true,
+				assignments: [
+					{
+						id: 9,
+						displayName: "Former member",
+						status: "approved",
+						creditedPoints: 5,
+					},
+				],
+			},
+		]);
 
 	render(<AdminScreen />);
 
-	expect(await screen.findByText("Someone else")).toBeTruthy();
+	expect(await screen.findByText("Former member")).toBeTruthy();
 });
 
 test("says so when the rate can't be saved", async () => {
@@ -197,16 +243,29 @@ test.each([
 	{ decision: "Reject", route: "reject", status: "rejected" },
 ])("$decision settles a submitted chore", async (settlement) => {
 	const { decision, route, status } = settlement;
-	answers[`POST /api/admin/chores/2/${route}`] = () =>
-		Response.json({ ...bins, id: 2, title: "Sweep", status });
+	answers[`POST /api/admin/chores/2/claims/2/${route}`] = () =>
+		Response.json({
+			...sweep,
+			settled: status === "approved",
+			assignments: [
+				{
+					id: 2,
+					displayName: "Sam",
+					status,
+					creditedPoints: status === "approved" ? 5 : null,
+				},
+			],
+		});
 	render(<AdminScreen />);
 
 	fireEvent.click(
-		await screen.findByRole("button", { name: `${decision} “Sweep”` }),
+		await screen.findByRole("button", { name: new RegExp(`${decision} Sam`) }),
 	);
 
-	expect(await screen.findByText(/pproved: “Sweep”/)).toBeTruthy();
-	expect(screen.queryByRole("button", { name: /“Sweep”/ })).toBeNull();
+	expect(await screen.findByText(/Saved Sam/)).toBeTruthy();
+	expect(
+		screen.queryByRole("button", { name: /claim for “Sweep”/ }),
+	).toBeNull();
 });
 
 test("keeps a submitted chore waiting when approval fails", async () => {
@@ -242,4 +301,50 @@ test("marks one cash-out as paid", async () => {
 	fireEvent.click(screen.getByRole("button", { name: /Mark Alex's/ }));
 
 	expect(await screen.findByText(/Couldn't mark it as paid/)).toBeTruthy();
+});
+
+test("requires a selection for creation and reassignment", async () => {
+	render(<AdminScreen />);
+	const picker = within(
+		await screen.findByRole("group", { name: "Who does it" }),
+	);
+	fireEvent.change(screen.getByLabelText("What needs doing"), {
+		target: { value: "Mow" },
+	});
+	fireEvent.change(screen.getByLabelText("Points"), { target: { value: "9" } });
+	fireEvent.click(picker.getByRole("checkbox", { name: "Sam" }));
+	fireEvent.click(screen.getByRole("button", { name: "Add chore" }));
+	expect(screen.getByText("Choose at least one assignee.")).toBeTruthy();
+
+	const move = within(
+		screen.getByRole("group", { name: /Who does “Take the bins/ }),
+	);
+	fireEvent.click(move.getByRole("checkbox", { name: "Sam" }));
+	fireEvent.click(screen.getByRole("button", { name: "Save assignees" }));
+	expect(screen.getAllByText("Choose at least one assignee.")).toHaveLength(2);
+	expect(writes).toEqual([]);
+});
+
+test("removing recurrence allows several assignees again", async () => {
+	render(<AdminScreen />);
+	const repeat = await screen.findByLabelText("How often");
+	fireEvent.change(repeat, { target: { value: "7" } });
+	fireEvent.click(screen.getByLabelText(/Take turns/));
+	expect(screen.getByLabelText("Starting member")).toBeTruthy();
+
+	fireEvent.change(repeat, { target: { value: "0" } });
+	const picker = within(screen.getByRole("group", { name: "Who does it" }));
+	fireEvent.click(picker.getByRole("checkbox", { name: "Alex" }));
+	fireEvent.change(screen.getByLabelText("What needs doing"), {
+		target: { value: "Mow" },
+	});
+	fireEvent.change(screen.getByLabelText("Points"), { target: { value: "9" } });
+	fireEvent.click(screen.getByRole("button", { name: "Add chore" }));
+
+	await waitFor(() =>
+		expect(writes[0]?.body).toMatchObject({
+			assigneeIds: [2, 3],
+			recurrence: null,
+		}),
+	);
 });
