@@ -78,6 +78,43 @@ To run the trigger against the local Worker:
 curl http://localhost:8787/cdn-cgi/handler/scheduled
 ```
 
+## Connect an agent
+
+Open **Agent access** in the admin screen and create a named token for each client.
+Copy the token when it appears. Tokens expire after 365 days and can be revoked
+from the same screen. The server lets the client list members and chores, create
+and edit chores, delete them, and approve or reject claims under your current admin access.
+
+- **Claude apps**. Add a custom remote connector using
+  `https://<worker-host>/api/mcp`. Choose **API key** as the sign-in method, paste the
+  token, and set **Send as** to **Authorization: Bearer**.
+- **Claude Code**. In your user MCP configuration, use a reference to a local
+  environment variable containing the token.
+
+```json
+{
+  "mcpServers": {
+    "chore-points": {
+      "type": "http",
+      "url": "https://<worker-host>/api/mcp",
+      "headers": { "Authorization": "Bearer ${CHORE_POINTS_TOKEN}" }
+    }
+  }
+}
+```
+
+- **Codex**. Set the same environment variable and add the following to your user
+  `config.toml`.
+
+```toml
+[mcp_servers.chore-points]
+url = "https://<worker-host>/api/mcp"
+bearer_token_env_var = "CHORE_POINTS_TOKEN"
+```
+
+Keep tokens in your client or a secret store. After an interrupted create call,
+list chores before retrying to avoid a duplicate.
+
 ## Deployed configuration
 
 Each push to `main` applies pending D1 migrations, then deploys the Worker. The workflow

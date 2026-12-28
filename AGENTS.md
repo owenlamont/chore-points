@@ -67,10 +67,15 @@ Cloudflare dashboard and the owner's 1Password; the repo carries only placeholde
 
 ## Security Invariants
 
-- Every route sits behind `create_app`'s global dependencies: a verified Google ID
-  token for a known user, and same-origin JSON for writes. Never add a route outside them.
-- Admin routes go on `admin.router`, which refuses members.
-- Take identity and role from `CurrentUser`, never from request data.
+- All browser API routes use the browser router's dependencies in `create_app`.
+  Require a verified Google ID token for a known user and same-origin JSON for writes.
+- Browser admin routes also require the user's current admin role. Token management
+  uses the same browser guards and scopes listing and revocation to the token's owner.
+- MCP lives at `/api/mcp` on its own router. Validate any supplied Origin and require
+  an active MCP token owned by a current admin for each JSON-RPC request. Each
+  credential is accepted only on its own API.
+- Take identity and role from the route's authentication dependency, never from
+  request data.
 - Member routes read and change only claims belonging to `CurrentUser`. Members can see
   co-assignee display names on their own chores.
 - Deleted chores remain in D1 to preserve ledger references and the cron's schedule.

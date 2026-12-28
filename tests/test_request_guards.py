@@ -1,6 +1,5 @@
 from collections.abc import Callable
 
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
 
@@ -11,7 +10,7 @@ import pytest
         pytest.param(
             "https://chores.example.com",
             "application/json; charset=utf-8",
-            200,
+            201,
             id="same origin JSON",
         ),
         pytest.param(
@@ -24,20 +23,17 @@ import pytest
     ],
 )
 def test_writes_need_a_matching_origin_and_a_json_body(
-    app: FastAPI,
     anonymous: TestClient,
     make_token: Callable[..., str],
     origin: str,
     content_type: str,
     expected_status: int,
 ) -> None:
-    app.post("/api/probe")(lambda: None)
-
     response = anonymous.post(
-        "/api/probe",
-        content="{}",
+        "/api/admin/mcp-tokens",
+        content='{"name":"Agent"}',
         headers={
-            "Authorization": f"Bearer {make_token()}",
+            "Authorization": f"Bearer {make_token(email='admin@example.com')}",
             "Origin": origin,
             "Content-Type": content_type,
         },
