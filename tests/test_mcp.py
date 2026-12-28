@@ -1,4 +1,6 @@
+import asyncio
 from collections.abc import Iterator
+from datetime import date
 from hashlib import sha256
 import re
 
@@ -8,6 +10,7 @@ import pytest
 from starlette.routing import BaseRoute
 
 from chore_points import admin as admin_routes
+from chore_points.recurring import create_due_chores
 
 
 TOKENS = "/api/admin/mcp-tokens"
@@ -266,7 +269,10 @@ def test_tool_errors_are_distinct(anonymous, bearer, monkeypatch):
         raise OSError("fixture failure")
 
     monkeypatch.setattr(admin_routes, "list_members", fail)
-    assert tool(anonymous, bearer, "list_members").json()["error"]["code"] == -32603
+    assert tool(anonymous, bearer, "list_members").json()["error"] == {
+        "code": -32603,
+        "message": "Internal error",
+    }
 
 
 def test_tools_share_chore_creation_editing_and_settlement(
@@ -344,8 +350,9 @@ def test_chore_edit_validates_patch(admin, body):
     assert admin.patch("/api/admin/chores/1", json=body).status_code == 422
 
 
-def test_mcp_deletes_recurring_series(anonymous, bearer, admin):
-    chore = result(
+@pytest.fixture
+def series(anonymous, bearer):
+    return result(
         tool(
             anonymous,
             bearer,
@@ -359,13 +366,40 @@ def test_mcp_deletes_recurring_series(anonymous, bearer, admin):
             },
         )
     )
-    deleted = result(
-        tool(
-            anonymous,
-            bearer,
-            "delete_chore",
-            {"choreId": chore["id"], "scope": "future"},
-        )
-    )
-    assert deleted == {"ids": [chore["id"]]}
-    assert admin.get("/api/admin/chores").json() == []
+
+
+@pytest.mark.parametrize(
+    ("scope", "expected_titles"),
+    [
+        pytest.param("this", ["Sweep", "Bins"], id="one instance"),
+        pytest.param("future", ["Sweep", "Sweep"], id="series"),
+    ],
+)
+def test_mcp_edit_honours_its_scope(
+    anonymous, bearer, admin, database, series, scope, expected_titles
+):
+    edit = {"choreId": series["id"], "title": "Sweep", "scope": scope}
+    result(tool(anonymous, bearer, "update_chore", edit))
+    asyncio.run(create_due_chores(database, date(2026, 11, 2)))
+
+    chores = admin.get("/api/admin/chores").json()
+    assert [chore["title"] for chore in chores] == expected_titles
+
+
+@pytest.mark.parametrize(
+    ("scope", "created_next_day"),
+    [
+        pytest.param("this", 1, id="one instance"),
+        pytest.param("future", 0, id="series"),
+    ],
+)
+def test_mcp_delete_honours_its_scope(
+    anonymous, bearer, database, series, scope, created_next_day
+):
+    chosen = {"choreId": series["id"], "scope": scope}
+
+    assert result(tool(anonymous, bearer, "delete_chore", chosen)) == {
+        "ids": [series["id"]]
+    }
+    run = asyncio.run(create_due_chores(database, date(2026, 11, 2)))
+    assert run.created == created_next_day

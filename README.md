@@ -86,8 +86,8 @@ from the same screen. The server lets the client list members and chores, create
 and edit chores, delete them, and approve or reject claims under your current admin access.
 
 - **Claude apps**. Add a custom remote connector using
-  `https://<worker-host>/api/mcp`. Under request headers, choose **Authorization:
-  Bearer** and paste the token into the value field.
+  `https://<worker-host>/api/mcp`. Choose **API key** as the sign-in method, paste the
+  token, and set **Send as** to **Authorization: Bearer**.
 - **Claude Code**. In your user MCP configuration, use a reference to a local
   environment variable containing the token.
 
