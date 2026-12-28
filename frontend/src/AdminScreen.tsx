@@ -70,7 +70,16 @@ export function AdminScreen() {
 
 	return (
 		<div className="columns">
-			<ChoreChart chores={chores} members={members} onChanged={saveChore} />
+			<ChoreChart
+				chores={chores}
+				members={members}
+				onChanged={saveChore}
+				onDeleted={(id) =>
+					update((latest) => ({
+						chores: latest.chores.filter((chore) => chore.id !== id),
+					}))
+				}
+			/>
 			<div className="tools">
 				<CashOutList
 					cashOuts={cashOuts}

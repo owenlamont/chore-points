@@ -54,6 +54,7 @@ def expected_chore(template_id: int | None) -> dict[str, Any]:
         "points": 5,
         "settled": False,
         "canReassign": True,
+        "canEdit": True,
         "assignments": [
             {"id": 2, "displayName": "Member", "status": "open", "creditedPoints": None}
         ],
@@ -78,7 +79,7 @@ def test_recurring_chore_creates_a_template_and_its_first_chore(
     assert created.json() == expected_chore(1)
     assert [
         tuple(row) for row in connection.execute("SELECT * FROM chore_templates")
-    ] == [(1, "Take the bins out", 5, 7, "2026-03-02", "rotate", 2)]
+    ] == [(1, "Take the bins out", 5, 7, "2026-03-02", "rotate", 2, 0)]
 
 
 @pytest.mark.parametrize(

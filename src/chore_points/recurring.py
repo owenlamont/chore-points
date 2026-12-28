@@ -51,7 +51,8 @@ async def create_due_chores(database: Database, today: date) -> RecurringRun:
         [
             database.prepare(
                 "SELECT id, every_days, starts_on, assignment_mode, assignee_ids "
-                "FROM recurring_templates WHERE starts_on <= ? ORDER BY id"
+                "FROM recurring_templates WHERE starts_on <= ? AND id IN "
+                "(SELECT id FROM chore_templates WHERE NOT stopped) ORDER BY id"
             ).bind(today.isoformat()),
             database.prepare(
                 "SELECT id, display_name FROM users WHERE role = 'member'"
@@ -73,7 +74,8 @@ async def create_due_chores(database: Database, today: date) -> RecurringRun:
         inserts.append(
             database.prepare(
                 "INSERT INTO chores (template_id, title, points, assignee_id, due_on) "
-                "SELECT id, title, points, ?, ? FROM chore_templates WHERE id = ? "
+                "SELECT id, title, points, ?, ? FROM chore_templates "
+                "WHERE id = ? AND NOT stopped "
                 "ON CONFLICT (template_id, due_on) DO NOTHING RETURNING id"
             ).bind(candidates[turn % len(candidates)], due_on.isoformat(), template.id)
         )

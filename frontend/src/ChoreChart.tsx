@@ -3,20 +3,25 @@ import { AssigneeFields, readAssignees } from "./AssigneeFields";
 import {
 	type AdminChore,
 	decideClaim,
+	deleteChore,
+	editChore,
 	type Member,
-	reassignChore,
 } from "./api";
+import { ChoreScopeFields, readChoreScope } from "./ChoreScopeFields";
 import { assignmentLabel, formatDay } from "./labels";
 
 type Props = {
 	chores: AdminChore[];
 	members: Member[];
 	onChanged: (chore: AdminChore) => void;
+	onDeleted: (id: number) => void;
 };
 
-export function ChoreChart({ chores, members, onChanged }: Props) {
+export function ChoreChart({ chores, members, onChanged, onDeleted }: Props) {
 	const [message, setMessage] = useState("");
 	const [saving, setSaving] = useState(false);
+	const [editing, setEditing] = useState<number | null>(null);
+	const [deleting, setDeleting] = useState<number | null>(null);
 
 	function save(change: Promise<AdminChore>, success: string, failure: string) {
 		setSaving(true);
@@ -29,18 +34,53 @@ export function ChoreChart({ chores, members, onChanged }: Props) {
 			.finally(() => setSaving(false));
 	}
 
-	function move(event: SubmitEvent<HTMLFormElement>, chore: AdminChore) {
+	function edit(event: SubmitEvent<HTMLFormElement>, chore: AdminChore) {
 		event.preventDefault();
-		const ids = readAssignees(new FormData(event.currentTarget));
-		if (ids.length === 0) {
+		const data = new FormData(event.currentTarget);
+		const ids = readAssignees(data);
+		if (chore.canReassign && ids.length === 0) {
 			setMessage("Choose at least one assignee.");
 			return;
 		}
 		save(
-			reassignChore(chore.id, ids),
-			`Saved assignees for “${chore.title}”.`,
-			`Couldn't move “${chore.title}”. Reload to see its latest state.`,
+			editChore(chore.id, {
+				title: String(data.get("title")),
+				points: Number(data.get("points")),
+				dueOn: String(data.get("dueOn")),
+				scope: readChoreScope(data),
+				...(chore.canReassign &&
+				(ids.length !== chore.assignments.length ||
+					chore.assignments.some(({ id }) => !ids.includes(id)))
+					? { assigneeIds: ids }
+					: {}),
+			}).then((saved) => {
+				setEditing(null);
+				return saved;
+			}),
+			`Saved “${chore.title}”.`,
+			`Couldn't edit “${chore.title}”. Reload to see its latest state.`,
 		);
+	}
+
+	async function remove(
+		event: SubmitEvent<HTMLFormElement>,
+		chore: AdminChore,
+	) {
+		event.preventDefault();
+		const scope = readChoreScope(new FormData(event.currentTarget));
+		setSaving(true);
+		try {
+			const { id } = await deleteChore(chore.id, scope);
+			onDeleted(id);
+			setDeleting(null);
+			setMessage(`Deleted “${chore.title}”.`);
+		} catch {
+			setMessage(
+				`Couldn't delete “${chore.title}”. Reload to see its latest state.`,
+			);
+		} finally {
+			setSaving(false);
+		}
 	}
 
 	function decide(
@@ -125,23 +165,101 @@ export function ChoreChart({ chores, members, onChanged }: Props) {
 											)}
 										</div>
 									))}
-									{chore.canReassign && (
-										<form
-											className="reassign"
-											onSubmit={(event) => move(event, chore)}
-											key={chore.assignments.map(({ id }) => id).join(",")}
-										>
-											<AssigneeFields
-												members={members}
-												selected={chore.assignments.map(({ id }) => id)}
-												label={`Who does “${chore.title}”`}
-											/>
+									{chore.canEdit && (
+										<div>
 											<button
-												type="submit"
+												type="button"
 												className="secondary"
-												disabled={saving}
+												aria-label={`Edit “${chore.title}”`}
+												aria-expanded={editing === chore.id}
+												onClick={() =>
+													setEditing(editing === chore.id ? null : chore.id)
+												}
 											>
-												Save assignees
+												Edit
+											</button>
+											{editing === chore.id && (
+												<form
+													className="reassign"
+													onSubmit={(event) => edit(event, chore)}
+												>
+													<label>
+														Title
+														<input
+															name="title"
+															required
+															maxLength={100}
+															defaultValue={chore.title}
+														/>
+													</label>
+													<label>
+														Points
+														<input
+															name="points"
+															type="number"
+															required
+															min={1}
+															max={10000}
+															defaultValue={chore.points}
+														/>
+													</label>
+													<label>
+														Due date
+														<input
+															name="dueOn"
+															type="date"
+															required
+															defaultValue={chore.dueOn}
+														/>
+													</label>
+													{chore.templateId !== null && <ChoreScopeFields />}
+													{chore.canReassign && (
+														<AssigneeFields
+															members={members}
+															selected={chore.assignments.map(({ id }) => id)}
+															label={`Who does “${chore.title}”`}
+														/>
+													)}
+													<button
+														type="submit"
+														className="secondary"
+														disabled={saving}
+													>
+														Save
+													</button>
+												</form>
+											)}
+										</div>
+									)}
+									<button
+										type="button"
+										className="secondary"
+										aria-label={`Delete “${chore.title}”`}
+										aria-expanded={deleting === chore.id}
+										onClick={() => setDeleting(chore.id)}
+									>
+										Delete
+									</button>
+									{deleting === chore.id && (
+										<form onSubmit={(event) => void remove(event, chore)}>
+											<p>Delete “{chore.title}”? Earned points are kept.</p>
+											{chore.assignments.some(
+												({ status }) => status === "submitted",
+											) && (
+												<p>
+													Any waiting claims will close without further points.
+												</p>
+											)}
+											{chore.templateId !== null && <ChoreScopeFields />}
+											<button type="submit" disabled={saving}>
+												Confirm deletion
+											</button>
+											<button
+												type="button"
+												className="secondary"
+												onClick={() => setDeleting(null)}
+											>
+												Cancel
 											</button>
 										</form>
 									)}

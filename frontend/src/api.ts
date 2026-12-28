@@ -26,6 +26,7 @@ const adminChoreSchema = v.object({
 	...choreSchema.entries,
 	assignments: v.array(assignmentSchema),
 	canReassign: v.boolean(),
+	canEdit: v.boolean(),
 });
 const memberChoreSchema = v.object({
 	...choreSchema.entries,
@@ -99,7 +100,7 @@ export const sessionEvents = new EventTarget();
 async function request<TOutput>(
 	path: string,
 	schema: v.GenericSchema<unknown, TOutput>,
-	write?: { method: "POST" | "PUT" | "PATCH"; body: unknown },
+	write?: { method: "POST" | "PUT" | "PATCH" | "DELETE"; body: unknown },
 ): Promise<TOutput> {
 	const authorization = { Authorization: `Bearer ${readToken() ?? ""}` };
 	const response = await fetch(
@@ -133,10 +134,13 @@ export const fetchChores = () =>
 export const createChore = (body: NewChore) =>
 	request("/api/admin/chores", adminChoreSchema, { method: "POST", body });
 
-export const reassignChore = (choreId: number, assigneeIds: number[]) =>
+export const editChore = (
+	choreId: number,
+	body: Partial<Omit<NewChore, "recurrence">> & { scope?: "this" | "future" },
+) =>
 	request(`/api/admin/chores/${choreId}`, adminChoreSchema, {
 		method: "PATCH",
-		body: { assigneeIds },
+		body,
 	});
 
 export const fetchSettings = () =>
@@ -186,4 +190,10 @@ export const requestCashOut = (points: number) =>
 	request("/api/cash-outs", cashOutSchema, {
 		method: "POST",
 		body: { points },
+	});
+
+export const deleteChore = (id: number, scope: "this" | "future") =>
+	request(`/api/admin/chores/${id}`, v.object({ id: v.number() }), {
+		method: "DELETE",
+		body: { scope },
 	});

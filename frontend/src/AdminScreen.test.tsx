@@ -23,6 +23,7 @@ const bins: AdminChore = {
 	dueOn: "2026-03-02",
 	settled: false,
 	canReassign: true,
+	canEdit: true,
 	assignments: [
 		{ id: 2, displayName: "Sam", status: "open", creditedPoints: null },
 	],
@@ -34,6 +35,7 @@ const sweep: AdminChore = {
 	title: "Sweep",
 	templateId: 1,
 	canReassign: false,
+	canEdit: true,
 	assignments: [
 		{ id: 2, displayName: "Sam", status: "submitted", creditedPoints: null },
 		{ id: 3, displayName: "Alex", status: "open", creditedPoints: null },
@@ -59,15 +61,20 @@ beforeEach(() => {
 		return answers[route]?.() ?? new Response(null, { status: 404 });
 	});
 });
-afterEach(cleanup);
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+});
 
-test("offers a new assignee only for open chores", async () => {
+test("shows a collapsed editor only for open chores", async () => {
 	render(<AdminScreen />);
-
-	expect(
-		await screen.findByRole("group", { name: /Who does “Take the bins/ }),
-	).toBeTruthy();
-	expect(screen.queryByRole("group", { name: /Who does “Sweep/ })).toBeNull();
+	const edit = await screen.findByLabelText("Edit “Take the bins out”");
+	expect(edit.getAttribute("aria-expanded")).toBe("false");
+	fireEvent.click(edit);
+	expect(edit.getAttribute("aria-expanded")).toBe("true");
+	fireEvent.click(edit);
+	expect(edit.getAttribute("aria-expanded")).toBe("false");
+	expect(screen.getByLabelText("Edit “Sweep”")).toBeTruthy();
 	expect(screen.getByText("Not handed in: Alex.")).toBeTruthy();
 });
 
@@ -80,17 +87,27 @@ test("moves a chore to the chosen member", async () => {
 			],
 		});
 	render(<AdminScreen />);
+	fireEvent.click(await screen.findByLabelText("Edit “Take the bins out”"));
 
 	const picker = within(
 		await screen.findByRole("group", { name: /Who does “Take the bins/ }),
 	);
 	fireEvent.click(picker.getByRole("checkbox", { name: "Sam" }));
 	fireEvent.click(picker.getByRole("checkbox", { name: "Alex" }));
-	fireEvent.click(screen.getByRole("button", { name: "Save assignees" }));
+	fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-	expect(await screen.findByText(/Saved assignees/)).toBeTruthy();
+	expect(await screen.findByText(/Saved “Take the bins/)).toBeTruthy();
 	expect(writes).toEqual([
-		{ route: "PATCH /api/admin/chores/1", body: { assigneeIds: [3] } },
+		{
+			route: "PATCH /api/admin/chores/1",
+			body: {
+				title: bins.title,
+				points: bins.points,
+				dueOn: bins.dueOn,
+				assigneeIds: [3],
+				scope: "this",
+			},
+		},
 	]);
 });
 
@@ -98,14 +115,15 @@ test("keeps the assignee when a move is refused", async () => {
 	answers["PATCH /api/admin/chores/1"] = () =>
 		new Response(null, { status: 409 });
 	render(<AdminScreen />);
+	fireEvent.click(await screen.findByLabelText("Edit “Take the bins out”"));
 	const picker = await screen.findByRole("group", {
 		name: /Who does “Take the bins/,
 	});
 
 	fireEvent.click(within(picker).getByRole("checkbox", { name: "Alex" }));
-	fireEvent.click(screen.getByRole("button", { name: "Save assignees" }));
+	fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-	expect(await screen.findByText(/Couldn't move/)).toBeTruthy();
+	expect(await screen.findByText(/Couldn't edit/)).toBeTruthy();
 	expect(within(picker).getByRole("checkbox", { name: "Sam" })).toHaveProperty(
 		"checked",
 		true,
@@ -130,9 +148,7 @@ test("creates a weekly chore that members take in turns", async () => {
 	fireEvent.click(screen.getByLabelText(/Take turns/));
 	fireEvent.click(screen.getByRole("button", { name: "Add chore" }));
 
-	expect(
-		await screen.findByRole("group", { name: "Who does “Mow”" }),
-	).toBeTruthy();
+	expect(await screen.findByLabelText("Edit “Mow”")).toBeTruthy();
 	expect(writes[0]?.body).toEqual({
 		title: "Mow",
 		points: 9,
@@ -192,6 +208,7 @@ test("names a chore whose assignee is no longer a member", async () => {
 			{
 				...bins,
 				canReassign: false,
+				canEdit: true,
 				settled: true,
 				assignments: [
 					{
@@ -316,11 +333,12 @@ test("requires a selection for creation and reassignment", async () => {
 	fireEvent.click(screen.getByRole("button", { name: "Add chore" }));
 	expect(screen.getByText("Choose at least one assignee.")).toBeTruthy();
 
+	fireEvent.click(screen.getByLabelText("Edit “Take the bins out”"));
 	const move = within(
 		screen.getByRole("group", { name: /Who does “Take the bins/ }),
 	);
 	fireEvent.click(move.getByRole("checkbox", { name: "Sam" }));
-	fireEvent.click(screen.getByRole("button", { name: "Save assignees" }));
+	fireEvent.click(screen.getByRole("button", { name: "Save" }));
 	expect(screen.getAllByText("Choose at least one assignee.")).toHaveLength(2);
 	expect(writes).toEqual([]);
 });
@@ -347,4 +365,63 @@ test("removing recurrence allows several assignees again", async () => {
 			recurrence: null,
 		}),
 	);
+});
+
+test("edits waiting and recurring chores without resending assignees", async () => {
+	answers["PATCH /api/admin/chores/2"] = () =>
+		Response.json({ ...sweep, points: 12 });
+	render(<AdminScreen />);
+	fireEvent.click(await screen.findByLabelText("Edit “Sweep”"));
+	const editor = screen.getByRole("button", { name: "Save" }).closest("form");
+	expect(editor).not.toBeNull();
+	if (!editor) throw new Error("Expected an editor");
+	const fields = within(editor);
+	expect(fields.queryByRole("checkbox")).toBeNull();
+	fireEvent.change(fields.getByLabelText("Points"), {
+		target: { value: "12" },
+	});
+	fireEvent.change(fields.getByLabelText("Apply to"), {
+		target: { value: "future" },
+	});
+	fireEvent.click(fields.getByRole("button", { name: "Save" }));
+	expect(await screen.findByText("Saved “Sweep”.")).toBeTruthy();
+	expect(writes[0]?.body).toEqual({
+		title: "Sweep",
+		points: 12,
+		dueOn: sweep.dueOn,
+		scope: "future",
+	});
+});
+
+test("confirms recurring deletion and warns about waiting claims", async () => {
+	answers["DELETE /api/admin/chores/2"] = () => Response.json({ id: 2 });
+	render(<AdminScreen />);
+	const remove = await screen.findByLabelText("Delete “Sweep”");
+	expect(remove.getAttribute("aria-expanded")).toBe("false");
+	fireEvent.click(remove);
+	expect(screen.getByText(/Earned points are kept/)).toBeTruthy();
+	expect(screen.getByText(/waiting claims will close/)).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+	expect(screen.queryByText(/Earned points are kept/)).toBeNull();
+	fireEvent.click(remove);
+	fireEvent.change(screen.getByLabelText("Apply to"), {
+		target: { value: "future" },
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Confirm deletion" }));
+	expect(await screen.findByText("Deleted “Sweep”.")).toBeTruthy();
+	expect(screen.queryByLabelText("Delete “Sweep”")).toBeNull();
+	expect(writes[0]).toEqual({
+		route: "DELETE /api/admin/chores/2",
+		body: { scope: "future" },
+	});
+});
+
+test("preserves a one-off chore when deletion fails", async () => {
+	render(<AdminScreen />);
+	fireEvent.click(await screen.findByLabelText("Delete “Take the bins out”"));
+	expect(screen.queryByText(/waiting claims will close/)).toBeNull();
+	expect(screen.queryByLabelText("Apply to")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Confirm deletion" }));
+	expect(await screen.findByText(/Couldn't delete/)).toBeTruthy();
+	expect(screen.getByLabelText("Delete “Take the bins out”")).toBeTruthy();
 });

@@ -73,6 +73,8 @@ Cloudflare dashboard and the owner's 1Password; the repo carries only placeholde
 - Take identity and role from `CurrentUser`, never from request data.
 - Member routes read and change only claims belonging to `CurrentUser`. Members can see
   co-assignee display names on their own chores.
+- Deleted chores remain in D1 to preserve ledger references and the cron's schedule.
+  Exclude them from lists and refuse further actions on them.
 - Points change only by appending ledger entries. Settlement credits each approved
   member atomically with the final decision. Read totals from the `balances` view.
 - Never add an authentication bypass for development; use `scripts/dev_identity.py`.
