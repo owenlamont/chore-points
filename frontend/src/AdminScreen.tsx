@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AdminCalendar } from "./AdminCalendar";
 import {
 	type AdminChore,
 	fetchCashOuts,
@@ -14,6 +15,7 @@ import { ChoreChart } from "./ChoreChart";
 import { ChoreForm } from "./ChoreForm";
 import { McpTokenControls } from "./McpTokenControls";
 import { RateForm } from "./RateForm";
+import { type ScreenView, ScreenViewSwitch } from "./Segmented";
 
 type Household = {
 	members: Member[];
@@ -32,6 +34,7 @@ export function AdminScreen() {
 	);
 
 	const [showTokens, setShowTokens] = useState(false);
+	const [view, setView] = useState<ScreenView>("list");
 
 	useEffect(() => {
 		let current = true;
@@ -71,9 +74,12 @@ export function AdminScreen() {
 			].sort(byDueDate),
 		}));
 
+	const Chores = view === "calendar" ? AdminCalendar : ChoreChart;
+
 	return (
-		<div className="columns">
-			<ChoreChart
+		<div className="columns" data-view={view}>
+			<ScreenViewSwitch value={view} onChange={setView} />
+			<Chores
 				chores={chores}
 				members={members}
 				onChanged={saveChore}

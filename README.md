@@ -78,6 +78,16 @@ To run the trigger against the local Worker:
 curl http://localhost:8787/cdn-cgi/handler/scheduled
 ```
 
+## Calendar
+
+**Calendar** shows a month or week of chores, members seeing only their own. Choose a
+day to list its chores below the grid, with the same actions as the list. Admins can
+choose people to see the chores any of them is on.
+
+Dashed chores marked "scheduled" are turns of recurring chores that the daily run has
+yet to create. They follow the current members and series, so changing either can
+change them. Deleting or moving one created chore does not bring its turn back.
+
 ## Connect an agent
 
 Open **Agent access** in the admin screen and create a named token for each client.
