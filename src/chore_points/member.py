@@ -5,7 +5,8 @@ from pydantic import Field, Json
 
 from chore_points.admin import CashOut
 from chore_points.api_model import APIModel
-from chore_points.chore_models import Chore, chore_sql, ChoreStatus
+from chore_points.chore_calendar import CalendarDates, HouseholdToday, read_calendar
+from chore_points.chore_models import Chore, chore_sql, ChoreStatus, ScheduledChore
 from chore_points.identity import CurrentUser
 from chore_points.runtime import RequestEnv
 
@@ -31,6 +32,15 @@ class MemberChore(Chore):
     co_assignee_names: Json[list[str]]
 
 
+class MemberScheduledChore(ScheduledChore):
+    co_assignee_names: tuple[str, ...]
+
+
+class MemberCalendar(APIModel):
+    chores: list[MemberChore]
+    scheduled: list[MemberScheduledChore]
+
+
 _MEMBER_CHORES: Final = (
     "SELECT id, template_id, title, points, due_on, status, settled, "
     "credited_points, can_submit, co_assignee_names FROM member_chore_details"
@@ -52,6 +62,42 @@ async def list_own_chores(user: CurrentUser, env: RequestEnv) -> list[MemberChor
         .all()
     )
     return [MemberChore.model_validate(row) for row in found["results"]]
+
+
+@router.get("/calendar")
+async def show_own_calendar(
+    dates: CalendarDates, today: HouseholdToday, user: CurrentUser, env: RequestEnv
+) -> MemberCalendar:
+    """Show the signed-in member's chores due on the dates, created or still to come.
+
+    Returns:
+        Both lists in due-date order.
+    """
+    chores = env.DB.prepare(
+        _MEMBER_CHORES
+        + " WHERE member_id = ? AND due_on BETWEEN ? AND ? ORDER BY due_on, id"
+    ).bind(user.id, dates.first.isoformat(), dates.last.isoformat())
+    calendar = await read_calendar(env.DB, chores, dates=dates, today=today)
+    return MemberCalendar(
+        chores=[MemberChore.model_validate(row) for row in calendar.chores],
+        scheduled=[
+            MemberScheduledChore(
+                template_id=turn.template.id,
+                title=turn.template.title,
+                points=turn.template.points,
+                due_on=turn.due_on,
+                co_assignee_names=tuple(
+                    sorted(
+                        assignee.display_name
+                        for assignee in turn.assignees
+                        if assignee.id != user.id
+                    )
+                ),
+            )
+            for turn in calendar.upcoming
+            if user.id in {assignee.id for assignee in turn.assignees}
+        ],
+    )
 
 
 @router.post("/chores/{chore_id}/submit")

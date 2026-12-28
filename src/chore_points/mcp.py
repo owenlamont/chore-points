@@ -10,7 +10,7 @@ from pydantic_core import from_json, to_json
 
 from chore_points import admin
 from chore_points.api_model import APIModel
-from chore_points.chore_models import ChoreStatus
+from chore_points.chore_models import ChoreStatus, Member
 from chore_points.mcp_tokens import token_admin
 from chore_points.runtime import Env, RequestEnv
 
@@ -20,7 +20,7 @@ _CAPABILITIES: Final[dict[str, JsonValue]] = {"tools": {}}
 _MAX_BODY_BYTES: Final = 32 * 1024
 _LOGGER: Final = logging.getLogger(__name__)
 type RequestId = StrictInt | StrictStr
-type ToolResult = BaseModel | list[admin.Member] | list[admin.AdminChore]
+type ToolResult = BaseModel | list[Member] | list[admin.AdminChore]
 
 
 def _require_mcp_origin(request: Request) -> None:
@@ -104,7 +104,7 @@ def _tool[Arguments: BaseModel](
     )
 
 
-async def _list_members(_arguments: ListMembers, env: Env) -> list[admin.Member]:
+async def _list_members(_arguments: ListMembers, env: Env) -> list[Member]:
     return await admin.list_members(env)
 
 

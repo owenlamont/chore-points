@@ -4,7 +4,7 @@ from typing import Final
 
 from pydantic import BaseModel, Json
 
-from chore_points.admin import AssignmentMode, Member
+from chore_points.chore_models import AssignmentMode, Member
 from chore_points.runtime import Database, Statement
 
 
@@ -13,10 +13,41 @@ _HOUSEHOLD_ZONE: Final = timezone(timedelta(hours=8))
 
 class Template(BaseModel, frozen=True):
     id: int
+    title: str
+    points: int
     every_days: int
     starts_on: date
     assignment_mode: AssignmentMode
     assignee_ids: Json[list[int]]
+
+    def turn_on(self, calendar_date: date) -> int:
+        """Number the turn under way on a date, from 0 at the start date.
+
+        Returns:
+            The turn, negative before the start date.
+        """
+        return (calendar_date - self.starts_on).days // self.every_days
+
+    def due_on(self, turn: int) -> date:
+        """Find when a turn falls due.
+
+        Returns:
+            The date before any edit to that one chore.
+        """
+        return self.starts_on + timedelta(days=turn * self.every_days)
+
+    def assignees_on(self, turn: int, members: Sequence[Member]) -> tuple[Member, ...]:
+        """Choose who does a turn from the current members.
+
+        Returns:
+            Everyone still assigned a fixed chore, or the one member whose rotation
+            turn it is. Empty when nobody can take it.
+        """
+        if self.assignment_mode is AssignmentMode.FIXED:
+            return tuple(member for member in members if member.id in self.assignee_ids)
+        starter_id = self.assignee_ids[0]
+        order = sorted(members, key=lambda member: (member.id < starter_id, member.id))
+        return (order[turn % len(order)],) if order else ()
 
 
 class SkippedTemplate(BaseModel, frozen=True):
@@ -39,6 +70,25 @@ def household_date(instant: datetime) -> date:
     return instant.astimezone(_HOUSEHOLD_ZONE).date()
 
 
+def template_statements(database: Database, starts_by: date) -> list[Statement]:
+    """Prepare reads of the running templates and of the members who can take turns.
+
+    Returns:
+        The templates starting on or before the date, then the members, by ID.
+    """
+    return [
+        database.prepare(
+            "SELECT id, title, points, recurring.every_days, recurring.starts_on, "
+            "recurring.assignment_mode, assignee_ids "
+            "FROM recurring_templates AS recurring JOIN chore_templates USING (id) "
+            "WHERE recurring.starts_on <= ? AND NOT stopped ORDER BY id"
+        ).bind(starts_by.isoformat()),
+        database.prepare(
+            "SELECT id, display_name FROM users WHERE role = 'member' ORDER BY id"
+        ),
+    ]
+
+
 async def create_due_chores(database: Database, today: date) -> RecurringRun:
     """Create the latest due instance of each recurring template, unless it exists.
 
@@ -48,36 +98,26 @@ async def create_due_chores(database: Database, today: date) -> RecurringRun:
         The number of chores created, and the started templates nobody can be given.
     """
     found_templates, found_members = await database.batch(
-        [
-            database.prepare(
-                "SELECT id, every_days, starts_on, assignment_mode, assignee_ids "
-                "FROM recurring_templates WHERE starts_on <= ? AND id IN "
-                "(SELECT id FROM chore_templates WHERE NOT stopped) ORDER BY id"
-            ).bind(today.isoformat()),
-            database.prepare(
-                "SELECT id, display_name FROM users WHERE role = 'member'"
-            ),
-        ]
+        template_statements(database, today)
     )
-    member_ids = [Member.model_validate(row).id for row in found_members["results"]]
+    members = [Member.model_validate(row) for row in found_members["results"]]
     inserts: list[Statement] = []
     skipped: list[SkippedTemplate] = []
     for row in found_templates["results"]:
         template = Template.model_validate(row)
-        turn = (today - template.starts_on).days // template.every_days
-        candidates = _candidates(template, member_ids)
-        if not candidates:
+        turn = template.turn_on(today)
+        assignees = template.assignees_on(turn, members)
+        if not assignees:
             reason = f"no member can take this {template.assignment_mode} chore"
             skipped.append(SkippedTemplate(template_id=template.id, reason=reason))
             continue
-        due_on = template.starts_on + timedelta(days=turn * template.every_days)
         inserts.append(
             database.prepare(
                 "INSERT INTO chores (template_id, title, points, assignee_id, due_on) "
                 "SELECT id, title, points, ?, ? FROM chore_templates "
                 "WHERE id = ? AND NOT stopped "
                 "ON CONFLICT (template_id, due_on) DO NOTHING RETURNING id"
-            ).bind(candidates[turn % len(candidates)], due_on.isoformat(), template.id)
+            ).bind(assignees[0].id, template.due_on(turn).isoformat(), template.id)
         )
     results = await database.batch(inserts) if inserts else []
     return RecurringRun(
@@ -85,12 +125,3 @@ async def create_due_chores(database: Database, today: date) -> RecurringRun:
         created=sum(len(result["results"]) for result in results),
         skipped=tuple(skipped),
     )
-
-
-def _candidates(template: Template, member_ids: Sequence[int]) -> list[int]:
-    first = template.assignee_ids[0]
-    if template.assignment_mode is AssignmentMode.FIXED:
-        return [
-            member_id for member_id in template.assignee_ids if member_id in member_ids
-        ]
-    return sorted(member_ids, key=lambda member_id: (member_id < first, member_id))
