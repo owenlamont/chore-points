@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, FastAPI
 
-from chore_points import admin, mcp, mcp_tokens, member
+from chore_points import admin, agents, mcp, member, oauth
 from chore_points.identity import (
     current_user,
     CurrentUser,
@@ -12,7 +12,7 @@ from chore_points.request_guards import add_security_headers, require_same_origi
 
 
 def create_app(fetch_certs: FetchCerts) -> FastAPI:
-    """Build the browser API and the token-authenticated MCP endpoint.
+    """Build the browser API, agent sign-in and the MCP endpoint.
 
     Returns:
         The ASGI application.
@@ -26,12 +26,13 @@ def create_app(fetch_certs: FetchCerts) -> FastAPI:
     )
     browser.include_router(admin.router)
     browser.include_router(member.router)
-    browser.include_router(mcp_tokens.router)
+    browser.include_router(agents.router)
 
     @browser.get("/api/me")
     async def me(user: CurrentUser) -> User:
         return user
 
     app.include_router(browser)
+    app.include_router(oauth.router)
     app.include_router(mcp.router)
     return app

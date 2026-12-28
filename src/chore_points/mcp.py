@@ -9,9 +9,10 @@ from pydantic import BaseModel, Field, JsonValue, StrictInt, StrictStr, Validati
 from pydantic_core import from_json, to_json
 
 from chore_points import admin
+from chore_points.agent_sessions import MCP_PATH, session_admin
 from chore_points.api_model import APIModel
 from chore_points.chore_models import ChoreStatus, Member
-from chore_points.mcp_tokens import token_admin
+from chore_points.request_guards import media_type, read_body, request_origin
 from chore_points.runtime import Env, RequestEnv
 
 
@@ -25,7 +26,7 @@ type ToolResult = BaseModel | list[Member] | list[admin.AdminChore]
 
 def _require_mcp_origin(request: Request) -> None:
     origins = request.headers.getlist("origin")
-    if origins and origins != [f"{request.url.scheme}://{request.url.netloc}"]:
+    if origins and origins != [request_origin(request)]:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Origin refused")
 
 
@@ -260,26 +261,16 @@ async def _dispatch(message: RpcMessage, env: Env) -> Response:
             return _error(-32601, "Method not found", message.id)
 
 
-async def _read_body(request: Request) -> bytearray:
-    body = bytearray()
-    async for chunk in request.stream():
-        if len(body) + len(chunk) > _MAX_BODY_BYTES:
-            raise HTTPException(
-                status.HTTP_413_CONTENT_TOO_LARGE, "MCP request too large"
-            )
-        body.extend(chunk)
-    return body
-
-
-@router.post("/api/mcp", dependencies=[Depends(token_admin)])
+@router.post(MCP_PATH, dependencies=[Depends(session_admin)])
 async def _handle_mcp(request: Request, env: RequestEnv) -> Response:
     version = request.headers.get("mcp-protocol-version")
     if version is not None and version not in _VERSIONS:
         return _error(-32600, "Unsupported MCP-Protocol-Version", None, http_status=400)
-    content_type = request.headers.get("content-type", "").partition(";")[0]
-    if content_type.strip().lower() != "application/json":
+    if media_type(request) != "application/json":
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Send JSON")
-    body = await _read_body(request)
+    body = await read_body(request, max_bytes=_MAX_BODY_BYTES)
+    if body is None:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "MCP request too large")
     try:
         payload = from_json(body)
     except ValueError:
@@ -295,7 +286,7 @@ async def _handle_mcp(request: Request, env: RequestEnv) -> Response:
         return _error(-32603, "Internal error", message.id)
 
 
-@router.api_route("/api/mcp", methods=["GET", "DELETE"])
+@router.api_route(MCP_PATH, methods=["GET", "DELETE"])
 def _unsupported_mcp_method() -> Response:
     return Response(
         status_code=status.HTTP_405_METHOD_NOT_ALLOWED, headers={"Allow": "POST"}

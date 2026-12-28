@@ -123,6 +123,7 @@ form {
 form,
 .balance,
 .cash-outs,
+.connect,
 .agent-access {
 	padding: 1.25rem 1rem;
 	background: var(--paper);
@@ -133,6 +134,40 @@ form,
 	margin: 0;
 	padding: 0;
 	list-style: none;
+}
+
+.agent-access li {
+	display: grid;
+	gap: 0.4rem;
+	overflow-wrap: anywhere;
+}
+
+.connect {
+	display: grid;
+	gap: 1rem;
+	max-width: 34rem;
+	margin-top: 1.5rem;
+	overflow-wrap: anywhere;
+}
+
+.connect dl,
+.connect dd {
+	margin: 0;
+}
+
+.connect dt {
+	color: var(--quiet);
+}
+
+.connect dd {
+	margin-bottom: 0.6rem;
+	font-weight: 700;
+}
+
+.actions {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 0.6rem;
 }
 
 label {

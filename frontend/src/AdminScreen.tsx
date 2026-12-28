@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AdminCalendar } from "./AdminCalendar";
+import { AgentAccess } from "./AgentAccess";
 import {
 	type AdminChore,
 	fetchCashOuts,
@@ -13,7 +14,6 @@ import {
 import { CashOutList } from "./CashOutList";
 import { ChoreChart } from "./ChoreChart";
 import { ChoreForm } from "./ChoreForm";
-import { McpTokenControls } from "./McpTokenControls";
 import { RateForm } from "./RateForm";
 import { type ScreenView, ScreenViewSwitch } from "./Segmented";
 
@@ -33,7 +33,6 @@ export function AdminScreen() {
 		"loading",
 	);
 
-	const [showTokens, setShowTokens] = useState(false);
 	const [view, setView] = useState<ScreenView>("list");
 
 	useEffect(() => {
@@ -105,18 +104,7 @@ export function AdminScreen() {
 					settings={settings}
 					onSaved={(saved) => update(() => ({ settings: saved }))}
 				/>
-				<section className="agent-access">
-					<h2>Agent access</h2>
-					<button
-						type="button"
-						className="secondary"
-						aria-expanded={showTokens}
-						onClick={() => setShowTokens(!showTokens)}
-					>
-						{showTokens ? "Hide access tokens" : "Manage access tokens"}
-					</button>
-					{showTokens && <McpTokenControls />}
-				</section>
+				<AgentAccess />
 			</div>
 		</div>
 	);
