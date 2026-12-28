@@ -158,14 +158,16 @@ _TOOLS: Final = {
     ),
     "update_chore": _tool(
         "update_chore",
-        "Edit title, points, due date or assignees before a claim. "
-        "For a recurring chore, edit only the selected instance.",
+        "Edit title, points or due date until a chore settles or expires, and "
+        "assignees until someone claims. On a recurring chore, scope 'future' also "
+        "changes the title, points and assignees of instances not yet created.",
         UpdateChore,
         _update,
     ),
     "delete_chore": _tool(
         "delete_chore",
-        "Delete a chore and optionally stop its recurring series.",
+        "Delete a chore, keeping earned points. On a recurring chore, scope 'future' "
+        "stops the series and also deletes every later instance.",
         DeleteChore,
         _delete,
     ),
