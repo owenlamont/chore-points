@@ -55,6 +55,7 @@ def expected_chore(template_id: int | None) -> dict[str, Any]:
         "settled": False,
         "canReassign": True,
         "canEdit": True,
+        "assignmentMode": None if template_id is None else "rotate",
         "assignments": [
             {"id": 2, "displayName": "Member", "status": "open", "creditedPoints": None}
         ],
