@@ -1,5 +1,3 @@
-DROP TABLE mcp_tokens;
-
 CREATE TABLE authorization_codes (
     digest TEXT PRIMARY KEY CHECK (length(digest) = 64),
     admin_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
