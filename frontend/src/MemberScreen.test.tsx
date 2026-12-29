@@ -60,6 +60,23 @@ test("hands in a chore and leaves the others to do", async () => {
 	expect(screen.getAllByRole("button", { name: /Hand in/ })).toHaveLength(1);
 });
 
+test("orders to-do chores by due date and then by title", async () => {
+	answers["GET /api/chores"] = () =>
+		Response.json([
+			{ ...bins, title: "Exercise 10" },
+			{ ...bins, id: 2, title: "Exercise 2" },
+			{ ...bins, id: 3, title: "Check answers", dueOn: "2026-03-03" },
+		]);
+	render(<MemberScreen />);
+
+	const buttons = await screen.findAllByRole("button", { name: /^Hand in “/ });
+	expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
+		expect.stringContaining("Exercise 2"),
+		expect.stringContaining("Exercise 10"),
+		expect.stringContaining("Check answers"),
+	]);
+});
+
 test("offers a rejected chore again and says so when that fails", async () => {
 	answers["GET /api/chores"] = () =>
 		Response.json([{ ...bins, status: "rejected" }]);

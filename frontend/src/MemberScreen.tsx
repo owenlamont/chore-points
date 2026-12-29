@@ -9,6 +9,7 @@ import {
 	submitChore,
 } from "./api";
 import { CashOutForm } from "./CashOutForm";
+import { compareListedChores } from "./choreOrder";
 import { formatMoney } from "./labels";
 import { MemberCalendar } from "./MemberCalendar";
 import { MemberChoreList } from "./MemberChoreList";
@@ -83,7 +84,7 @@ function AccountView({ loaded }: { loaded: Account }) {
 
 	const handInProps = { saving, onHandIn: handIn };
 	const isToDo = ({ canSubmit }: MemberChore) => canSubmit;
-	const toDo = chores.filter(isToDo);
+	const toDo = chores.filter(isToDo).sort(compareListedChores);
 	const handedIn = chores
 		.filter((chore) => !isToDo(chore) && chore.status !== "expired")
 		.reverse();
