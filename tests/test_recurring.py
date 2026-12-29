@@ -1,6 +1,7 @@
 import asyncio
 from datetime import date, datetime
 import sqlite3
+from uuid import UUID
 
 import pytest
 
@@ -58,7 +59,9 @@ def test_a_due_template_creates_its_chore_once(connection, add_template, run_on)
     add_template(mode="fixed")
 
     assert [run_on("2026-01-08").created, run_on("2026-01-08").created] == [1, 0]
-    assert [dict(row) for row in connection.execute("SELECT * FROM chores")] == [
+    rows = [dict(row) for row in connection.execute("SELECT * FROM chores")]
+    assert UUID(rows[0].pop("uuid")).version == 7
+    assert rows == [
         {
             "id": 1,
             "template_id": 1,
