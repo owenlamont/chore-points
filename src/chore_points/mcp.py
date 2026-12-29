@@ -6,7 +6,15 @@ from typing import Annotated, Final, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, JsonValue, StrictInt, StrictStr, ValidationError
+from pydantic import (
+    BaseModel,
+    Field,
+    JsonValue,
+    StrictInt,
+    StrictStr,
+    UUID7,
+    ValidationError,
+)
 from pydantic_core import from_json, to_json
 
 from chore_points import admin
@@ -25,9 +33,10 @@ _MAX_SAFE_JS_INTEGER: Final = (1 << 53) - 1
 _LOGGER: Final = logging.getLogger(__name__)
 type RequestId = StrictInt | StrictStr
 type ToolResult = BaseModel | list[Member] | list[admin.AdminChore]
-type ChoreId = Annotated[
-    StrictInt, Field(ge=-_MAX_SAFE_JS_INTEGER, le=_MAX_SAFE_JS_INTEGER)
-]
+type ChoreId = (
+    UUID7
+    | Annotated[StrictInt, Field(ge=-_MAX_SAFE_JS_INTEGER, le=_MAX_SAFE_JS_INTEGER)]
+)
 
 
 def _require_mcp_origin(request: Request) -> None:
@@ -97,7 +106,7 @@ class BatchResult[Result](APIModel):
 
 
 class ClaimDecision(APIModel):
-    chore_id: StrictInt
+    chore_id: ChoreId
     member_id: StrictInt
 
 

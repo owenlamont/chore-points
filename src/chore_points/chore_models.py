@@ -2,6 +2,8 @@ from datetime import date
 from enum import StrEnum
 from pathlib import Path
 
+from pydantic import UUID7
+
 from chore_points.api_model import APIModel
 
 
@@ -25,6 +27,7 @@ class Member(APIModel):
 
 class Chore(APIModel):
     id: int
+    uuid: UUID7
     template_id: int | None
     title: str
     points: int

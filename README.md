@@ -136,6 +136,16 @@ the other entries still run. Each batch uses one D1 transaction.
 Retry only the items that need another attempt. After an interrupted create call,
 list chores before retrying to avoid a duplicate.
 
+### Chore IDs
+
+The database uses a UUIDv7 primary key for each chore. The browser API and MCP
+return it as `uuid` alongside the existing numeric `id`. Chore routes and MCP
+tools accept either identifier when targeting a chore. Deletion results still
+return numeric IDs for existing clients.
+
+The migration assigns UUIDv7 values to existing chores at migration time. Existing
+numeric IDs and their assignment and ledger links are kept.
+
 ## Deployed configuration
 
 Each push to `main` applies pending D1 migrations, then deploys the Worker. The workflow

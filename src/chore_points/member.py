@@ -1,7 +1,7 @@
 from typing import Annotated, Final
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import Field, Json
+from pydantic import Field, Json, UUID7
 
 from chore_points.admin import CashOut
 from chore_points.api_model import APIModel
@@ -42,8 +42,8 @@ class MemberCalendar(APIModel):
 
 
 _MEMBER_CHORES: Final = (
-    "SELECT id, template_id, title, points, due_on, status, settled, "
-    "credited_points, can_submit, co_assignee_names FROM member_chore_details"
+    "SELECT id, uuid, template_id, title, points, due_on, status, settled, "
+    "credited_points, can_submit, co_assignee_names FROM member_chore_details_with_uuid"
 )
 
 
@@ -102,7 +102,7 @@ async def show_own_calendar(
 
 @router.post("/chores/{chore_id}/submit")
 async def submit_chore(
-    chore_id: int, user: CurrentUser, env: RequestEnv
+    chore_id: int | UUID7, user: CurrentUser, env: RequestEnv
 ) -> MemberChore:
     """Hand in the signed-in member's own assignment.
 
@@ -115,10 +115,10 @@ async def submit_chore(
     database = env.DB
     submitted, found = await database.batch(
         [
-            database.prepare(chore_sql("submit_claim")).bind(chore_id, user.id),
-            database.prepare(_MEMBER_CHORES + " WHERE id = ? AND member_id = ?").bind(
-                chore_id, user.id
-            ),
+            database.prepare(chore_sql("submit_claim")).bind(str(chore_id), user.id),
+            database.prepare(
+                _MEMBER_CHORES + " WHERE (id = ?1 OR uuid = ?1) AND member_id = ?2"
+            ).bind(str(chore_id), user.id),
         ]
     )
     if not found["results"]:

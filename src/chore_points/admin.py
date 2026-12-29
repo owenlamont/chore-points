@@ -5,7 +5,14 @@ from enum import StrEnum
 from typing import Annotated, Final
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import Field, field_validator, Json, model_validator, StringConstraints
+from pydantic import (
+    Field,
+    field_validator,
+    Json,
+    model_validator,
+    StringConstraints,
+    UUID7,
+)
 from pydantic_core import to_json
 
 from chore_points.api_model import APIModel
@@ -189,7 +196,8 @@ async def list_chores(
     """
     found = (
         await env.DB.prepare(
-            "SELECT * FROM admin_chore_details AS chore WHERE ?1 IS NULL OR EXISTS ("
+            "SELECT * FROM admin_chore_details_with_uuid AS chore "
+            "WHERE ?1 IS NULL OR EXISTS ("
             "SELECT 1 FROM assignment_states WHERE chore_id = chore.id "
             "AND status = ?1) ORDER BY due_on, id"
         )
@@ -209,7 +217,7 @@ async def show_calendar(
         Both lists in due-date order.
     """
     chores = env.DB.prepare(
-        "SELECT * FROM admin_chore_details WHERE due_on BETWEEN ? AND ? "
+        "SELECT * FROM admin_chore_details_with_uuid WHERE due_on BETWEEN ? AND ? "
         "ORDER BY due_on, id"
     ).bind(dates.first.isoformat(), dates.last.isoformat())
     calendar = await read_calendar(env.DB, chores, dates=dates, today=today)
@@ -264,7 +272,8 @@ def prepare_create_chore(
             database.prepare(chore_sql("first_instance")).bind(ids),
         ]
     read = database.prepare(
-        "SELECT * FROM admin_chore_details WHERE id = last_insert_rowid()"
+        "SELECT * FROM admin_chore_details_with_uuid "
+        "WHERE id = (SELECT id FROM chores WHERE rowid = last_insert_rowid())"
     )
     return ChoreOperation(statements=[*writes, read], finish=_created_chore)
 
@@ -277,7 +286,9 @@ def _created_chore(results: list[QueryResult]) -> AdminChore:
 
 
 @router.patch("/chores/{chore_id}")
-async def edit_chore(chore_id: int, edit: ChoreEdit, env: RequestEnv) -> AdminChore:
+async def edit_chore(
+    chore_id: int | UUID7, edit: ChoreEdit, env: RequestEnv
+) -> AdminChore:
     """Edit a chore before settlement or expiry.
 
     Returns:
@@ -289,7 +300,7 @@ async def edit_chore(chore_id: int, edit: ChoreEdit, env: RequestEnv) -> AdminCh
 
 
 def prepare_edit_chore(
-    *, chore_id: int, edit: ChoreEdit, database: Database
+    *, chore_id: int | UUID7, edit: ChoreEdit, database: Database
 ) -> ChoreOperation[AdminChore]:
     """Prepare an edit whose eligibility is checked inside the transaction.
 
@@ -299,7 +310,7 @@ def prepare_edit_chore(
     ids = to_json(edit.assignee_ids or []).decode()
     future = edit.scope is ChoreScope.FUTURE
     values = (
-        chore_id,
+        str(chore_id),
         edit.title,
         edit.points,
         edit.due_on.isoformat() if edit.due_on else None,
@@ -321,7 +332,9 @@ def prepare_edit_chore(
         writes.extend(
             [
                 database.prepare(guard + chore_sql("clear_assignees")).bind(*values),
-                database.prepare(chore_sql("replace_assignees")).bind(chore_id, ids),
+                database.prepare(chore_sql("replace_assignees")).bind(
+                    str(chore_id), ids
+                ),
             ]
         )
     return ChoreOperation(
@@ -370,7 +383,7 @@ def _check_scope(chore: AdminChore, scope: ChoreScope) -> None:
 
 @router.delete("/chores/{chore_id}")
 async def delete_chore(
-    chore_id: int, env: RequestEnv, options: DeleteScope | None = None
+    chore_id: int | UUID7, env: RequestEnv, options: DeleteScope | None = None
 ) -> DeletedChores:
     """Hide one chore, or stop its series and hide every instance from it onwards.
 
@@ -383,7 +396,7 @@ async def delete_chore(
 
 
 def prepare_delete_chore(
-    *, chore_id: int, scope: ChoreScope, database: Database
+    *, chore_id: int | UUID7, scope: ChoreScope, database: Database
 ) -> ChoreOperation[DeletedChores]:
     """Prepare a soft deletion and capture the chore before it is hidden.
 
@@ -396,11 +409,12 @@ def prepare_delete_chore(
         statements.append(
             database.prepare(
                 "UPDATE chore_templates SET stopped = 1 WHERE id = "
-                "(SELECT template_id FROM chores WHERE id = ? AND NOT deleted)"
-            ).bind(chore_id)
+                "(SELECT template_id FROM chores WHERE (id = ?1 OR uuid = ?1) "
+                "AND NOT deleted)"
+            ).bind(str(chore_id))
         )
     statements.append(
-        database.prepare(chore_sql("delete_chores")).bind(chore_id, int(future))
+        database.prepare(chore_sql("delete_chores")).bind(str(chore_id), int(future))
     )
     return ChoreOperation(
         statements=statements, finish=lambda results: _deleted_chores(results, scope)
@@ -417,7 +431,7 @@ def _deleted_chores(results: list[QueryResult], scope: ChoreScope) -> DeletedCho
 
 @router.post("/chores/{chore_id}/claims/{member_id}/{decision}")
 async def decide_claim(
-    chore_id: int, member_id: int, decision: Decision, env: RequestEnv
+    chore_id: int | UUID7, member_id: int, decision: Decision, env: RequestEnv
 ) -> AdminChore:
     """Decide one pending claim and settle the chore if ready.
 
@@ -432,7 +446,7 @@ async def decide_claim(
     decided, found = await database.batch(
         [
             database.prepare(chore_sql("decide_claim")).bind(
-                outcome.value, chore_id, member_id
+                outcome.value, str(chore_id), member_id
             ),
             _admin_chore(database, chore_id),
         ]
@@ -451,13 +465,15 @@ _DECISION_OUTCOMES: Final = {
 }
 
 
-def _admin_chore(database: Database, chore_id: int) -> Statement:
-    return database.prepare("SELECT * FROM admin_chore_details WHERE id = ?").bind(
-        chore_id
-    )
+def _admin_chore(database: Database, chore_id: int | UUID7) -> Statement:
+    return database.prepare(
+        "SELECT * FROM admin_chore_details_with_uuid WHERE id = ?1 OR uuid = ?1"
+    ).bind(str(chore_id))
 
 
-def prepare_read_chore(chore_id: int, database: Database) -> ChoreOperation[AdminChore]:
+def prepare_read_chore(
+    chore_id: int | UUID7, database: Database
+) -> ChoreOperation[AdminChore]:
     """Prepare a lookup that treats deleted chores as missing.
 
     Returns:
