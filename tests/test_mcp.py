@@ -345,6 +345,33 @@ def test_bulk_rejects_an_id_d1_cannot_bind(anonymous, bearer, new_chore, name, f
     assert result(tool(anonymous, bearer, "list_chores")) == [chore]
 
 
+def test_bulk_targets_use_uuid_or_legacy_id_and_bind_large_ids_as_text(
+    anonymous, bearer, new_chore
+):
+    chore = result(tool(anonymous, bearer, "create_chore", new_chore))
+    uuid = chore["uuid"]
+    request = {
+        "items": [
+            {"choreId": uuid},
+            {"choreId": 9_007_199_254_740_991},
+            {"choreId": chore["id"]},
+        ]
+    }
+    assert result(tool(anonymous, bearer, "bulk_read_chores", request))["items"] == [
+        {"index": 0, "result": chore},
+        {"index": 1, "status": 404, "message": "No such chore"},
+        {"index": 2, "result": chore},
+    ]
+    update = {"items": [{"choreId": uuid, "assigneeIds": [2]}]}
+    updated = result(tool(anonymous, bearer, "bulk_update_chores", update))
+    assignments = updated["items"][0]["result"]["assignments"]
+    assert [assignment["id"] for assignment in assignments] == [2]
+    delete = {"items": [{"choreId": uuid}]}
+    assert result(tool(anonymous, bearer, "bulk_delete_chores", delete))["items"] == [
+        {"index": 0, "result": {"ids": [chore["id"]]}}
+    ]
+
+
 def test_tools_share_chore_creation_editing_and_settlement(
     anonymous, bearer, sign_in, member
 ):

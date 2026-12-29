@@ -1,5 +1,6 @@
 import sqlite3
 from typing import Any, Final
+from uuid import UUID
 
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
@@ -45,9 +46,10 @@ def test_only_members_are_offered_as_assignees(admin: TestClient) -> None:
     ]
 
 
-def expected_chore(template_id: int | None) -> dict[str, Any]:
+def expected_chore(*, template_id: int | None, uuid: str) -> dict[str, Any]:
     return {
         "id": 1,
+        "uuid": uuid,
         "templateId": template_id,
         "title": "Take the bins out",
         "dueOn": "2026-03-02",
@@ -66,7 +68,9 @@ def test_one_off_chore_is_created_open_and_listed(admin: TestClient) -> None:
     created = admin.post("/api/admin/chores", json=BINS)
 
     assert created.status_code == 201
-    assert created.json() == expected_chore(None)
+    uuid = created.json()["uuid"]
+    assert UUID(uuid).version == 7
+    assert created.json() == expected_chore(template_id=None, uuid=uuid)
     assert admin.get("/api/admin/chores").json() == [created.json()]
 
 
@@ -77,10 +81,26 @@ def test_recurring_chore_creates_a_template_and_its_first_chore(
         "/api/admin/chores", json=BINS | {"recurrence": WEEKLY_ROTATION}
     )
 
-    assert created.json() == expected_chore(1)
+    uuid = created.json()["uuid"]
+    assert UUID(uuid).version == 7
+    assert created.json() == expected_chore(template_id=1, uuid=uuid)
     assert [
         tuple(row) for row in connection.execute("SELECT * FROM chore_templates")
     ] == [(1, "Take the bins out", 5, 7, "2026-03-02", "rotate", 2, 0)]
+
+
+def test_create_uses_the_chore_id_when_its_rowid_differs(
+    admin: TestClient, connection: sqlite3.Connection
+) -> None:
+    admin.post("/api/admin/chores", json=BINS).raise_for_status()
+    with connection:
+        connection.execute("UPDATE chores SET rowid = 50 WHERE id = 1")
+
+    created = admin.post("/api/admin/chores", json=BINS | {"assigneeIds": [2, 3]})
+
+    assert created.status_code == 201
+    assert created.json()["id"] == 2
+    assert [assignment["id"] for assignment in created.json()["assignments"]] == [2, 3]
 
 
 @pytest.mark.parametrize(

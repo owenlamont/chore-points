@@ -28,11 +28,13 @@ def second_member(sign_in: Callable[[str], TestClient]) -> TestClient:
 def test_group_approval_waits_and_rounds_up(
     admin: TestClient, member: TestClient, second_member: TestClient
 ) -> None:
-    assert admin.post("/api/admin/chores", json=SHARED).status_code == 201
-    for assignee in (member, second_member):
-        assert assignee.post("/api/chores/1/submit", json={}).status_code == 200
+    created = admin.post("/api/admin/chores", json=SHARED)
+    assert created.status_code == 201
+    uuid = created.json()["uuid"]
+    assert member.post(f"/api/chores/{uuid}/submit", json={}).status_code == 200
+    assert second_member.post("/api/chores/1/submit", json={}).status_code == 200
 
-    held = admin.post("/api/admin/chores/1/claims/2/approve", json={}).json()
+    held = admin.post(f"/api/admin/chores/{uuid}/claims/2/approve", json={}).json()
     assert held["settled"] is False
     assert [claim["status"] for claim in held["assignments"]] == [
         "approved",
@@ -41,6 +43,7 @@ def test_group_approval_waits_and_rounds_up(
     assert member.get("/api/chores").json() == [
         {
             "id": 1,
+            "uuid": held["uuid"],
             "title": "Sweep",
             "points": 5,
             "dueOn": "2026-03-02",
