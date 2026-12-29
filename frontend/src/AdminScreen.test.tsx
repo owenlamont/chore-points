@@ -68,6 +68,41 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
+test("filters the list by person and includes shared chores", async () => {
+	answers["GET /api/admin/members"] = () =>
+		Response.json([...members, { id: 4, displayName: "Lee" }]);
+	render(<AdminScreen />);
+	const filter = within(
+		await screen.findByRole("group", { name: "Show chores for" }),
+	);
+	const chart = within(screen.getByRole("region", { name: "Chores" }));
+	const editBins = `Edit “${bins.title}”`;
+	const editSweep = `Edit “${sweep.title}”`;
+
+	fireEvent.click(chart.getByRole("button", { name: editBins }));
+	fireEvent.change(chart.getByRole("textbox", { name: "Title" }), {
+		target: { value: "Draft title" },
+	});
+	fireEvent.click(filter.getByRole("button", { name: "Alex" }));
+	expect(chart.queryByRole("button", { name: editBins })).toBeNull();
+	expect(chart.getByRole("button", { name: editSweep })).toBeTruthy();
+	expect(chart.queryByRole("textbox", { name: "Title" })).toBeNull();
+	expect(
+		filter.getByRole("button", { name: "Alex", pressed: true }),
+	).toBeTruthy();
+
+	fireEvent.click(filter.getByRole("button", { name: "Lee" }));
+	expect(chart.getByText("No chores for this person.")).toBeTruthy();
+
+	fireEvent.click(filter.getByRole("button", { name: "Everyone" }));
+	expect(chart.getByRole("button", { name: editBins })).toBeTruthy();
+	expect(chart.getByRole("button", { name: editSweep })).toBeTruthy();
+	expect(chart.getByRole("textbox", { name: "Title" })).toHaveProperty(
+		"value",
+		"Draft title",
+	);
+});
+
 test("orders same-day chores by title after loading and renaming", async () => {
 	answers["PATCH /api/admin/chores/1"] = () =>
 		Response.json({ ...bins, title: "Collect the bins" });
