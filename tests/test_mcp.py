@@ -80,6 +80,10 @@ def test_initialize_negotiates_sessionless_tools(
         "create_chore",
         "update_chore",
         "delete_chore",
+        "bulk_read_chores",
+        "bulk_create_chores",
+        "bulk_update_chores",
+        "bulk_delete_chores",
         "approve_claim",
         "reject_claim",
     }
@@ -182,6 +186,139 @@ def test_tool_errors_are_distinct(anonymous, bearer, monkeypatch):
         "code": -32603,
         "message": "Internal error",
     }
+
+
+@pytest.fixture
+def new_chore():
+    return {"title": "Bins", "points": 5, "dueOn": "2026-11-01", "assigneeIds": [2, 3]}
+
+
+def test_bulk_create_reports_rejected_assignee_and_keeps_other_creates(
+    anonymous, bearer, new_chore
+):
+    recurring = new_chore | {
+        "title": "Sweep",
+        "recurrence": {"everyDays": 7, "assignmentMode": "fixed"},
+    }
+    request = {"items": [new_chore, new_chore | {"assigneeIds": [2, 999]}, recurring]}
+
+    first, rejected, last = result(
+        tool(anonymous, bearer, "bulk_create_chores", request)
+    )["items"]
+
+    assert (first["index"], last["index"]) == (0, 2)
+    assert rejected == {
+        "index": 1,
+        "status": 422,
+        "message": "Chores can only be assigned to a member",
+    }
+    assert first["result"]["templateId"] is None
+    assert isinstance(last["result"]["templateId"], int)
+    assert result(tool(anonymous, bearer, "list_chores")) == [
+        first["result"],
+        last["result"],
+    ]
+
+
+def test_bulk_read_returns_requested_order_duplicates_and_missing_ids(
+    anonymous, bearer, new_chore
+):
+    first = result(tool(anonymous, bearer, "create_chore", new_chore))
+    second = result(
+        tool(anonymous, bearer, "create_chore", new_chore | {"title": "Sweep"})
+    )
+    ids = [second["id"], 999, first["id"], second["id"]]
+
+    returned = result(
+        tool(
+            anonymous,
+            bearer,
+            "bulk_read_chores",
+            {"items": [{"choreId": chore_id} for chore_id in ids]},
+        )
+    )
+
+    assert returned["items"] == [
+        {"index": 0, "result": second},
+        {"index": 1, "status": 404, "message": "No such chore"},
+        {"index": 2, "result": first},
+        {"index": 3, "result": second},
+    ]
+
+
+def test_bulk_update_runs_items_in_order_and_reports_rejected_edit(
+    anonymous, bearer, new_chore
+):
+    chore = result(tool(anonymous, bearer, "create_chore", new_chore))
+    change = {"choreId": chore["id"]}
+    request = {
+        "items": [
+            change | {"title": "Recycling"},
+            change | {"title": "Wrong", "scope": "future"},
+            change | {"points": 10},
+        ]
+    }
+
+    first, rejected, last = result(
+        tool(anonymous, bearer, "bulk_update_chores", request)
+    )["items"]
+
+    assert first == {"index": 0, "result": chore | {"title": "Recycling"}}
+    assert rejected == {
+        "index": 1,
+        "status": 422,
+        "message": "Only recurring chores have future instances",
+    }
+    assert last == {"index": 2, "result": chore | {"title": "Recycling", "points": 10}}
+    assert result(tool(anonymous, bearer, "list_chores")) == [last["result"]]
+
+
+def test_bulk_delete_keeps_per_item_results_for_repeated_targets(
+    anonymous, bearer, new_chore
+):
+    first = result(tool(anonymous, bearer, "create_chore", new_chore))
+    second = result(tool(anonymous, bearer, "create_chore", new_chore))
+    request = {
+        "items": [
+            {"choreId": first["id"], "scope": "future"},
+            {"choreId": first["id"]},
+            {"choreId": first["id"]},
+            {"choreId": second["id"]},
+        ]
+    }
+
+    returned = result(tool(anonymous, bearer, "bulk_delete_chores", request))
+
+    assert returned["items"] == [
+        {
+            "index": 0,
+            "status": 422,
+            "message": "Only recurring chores have future instances",
+        },
+        {"index": 1, "result": {"ids": [first["id"]]}},
+        {"index": 2, "status": 404, "message": "No such chore"},
+        {"index": 3, "result": {"ids": [second["id"]]}},
+    ]
+    assert result(tool(anonymous, bearer, "list_chores")) == []
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        pytest.param([], id="empty batch"),
+        pytest.param([{}] * 51, id="over item limit"),
+        pytest.param([{}, {"points": 0}], id="invalid item"),
+    ],
+)
+def test_bulk_create_validates_every_item_before_writing(
+    anonymous, bearer, new_chore, overrides
+):
+    request = {"items": [new_chore | fields for fields in overrides]}
+
+    response = tool(anonymous, bearer, "bulk_create_chores", request)
+
+    assert response.json()["result"]["isError"] is True
+    assert result(tool(anonymous, bearer, "list_chores")) == []
 
 
 def test_tools_share_chore_creation_editing_and_settlement(
