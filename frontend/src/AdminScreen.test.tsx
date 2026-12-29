@@ -68,6 +68,27 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
+test("orders same-day chores by title after loading and renaming", async () => {
+	answers["PATCH /api/admin/chores/1"] = () =>
+		Response.json({ ...bins, title: "Collect the bins" });
+	render(<AdminScreen />);
+	const chart = await screen.findByRole("region", { name: "Chores" });
+	const edits = () =>
+		within(chart)
+			.getAllByRole("button", { name: /^Edit “/ })
+			.map((button) => button.getAttribute("aria-label"));
+
+	expect(edits()).toEqual(["Edit “Sweep”", "Edit “Take the bins out”"]);
+	fireEvent.click(within(chart).getByLabelText("Edit “Take the bins out”"));
+	fireEvent.change(within(chart).getByLabelText("Title"), {
+		target: { value: "Collect the bins" },
+	});
+	fireEvent.click(within(chart).getByRole("button", { name: "Save" }));
+	await within(chart).findByText("Collect the bins");
+
+	expect(edits()).toEqual(["Edit “Collect the bins”", "Edit “Sweep”"]);
+});
+
 test("shows a collapsed editor only for open chores", async () => {
 	render(<AdminScreen />);
 	const edit = await screen.findByLabelText("Edit “Take the bins out”");

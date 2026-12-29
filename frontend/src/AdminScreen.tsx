@@ -14,6 +14,7 @@ import {
 import { CashOutList } from "./CashOutList";
 import { ChoreChart } from "./ChoreChart";
 import { ChoreForm } from "./ChoreForm";
+import { compareListedChores } from "./choreOrder";
 import { RateForm } from "./RateForm";
 import { type ScreenView, ScreenViewSwitch } from "./Segmented";
 
@@ -79,7 +80,7 @@ export function AdminScreen() {
 		<div className="columns" data-view={view}>
 			<ScreenViewSwitch value={view} onChange={setView} />
 			<Chores
-				chores={chores}
+				chores={view === "list" ? chores.toSorted(compareListedChores) : chores}
 				members={members}
 				onChanged={saveChore}
 				onDeleted={(ids) =>
