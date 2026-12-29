@@ -15,6 +15,7 @@ export type ChoreChartProps = {
 	members: Member[];
 	onChanged: (chore: AdminChore) => void;
 	onDeleted: (ids: number[]) => void;
+	emptyMessage?: string;
 	/** Heads the chart when every chore is due on this one day. */
 	day?: string;
 };
@@ -24,6 +25,7 @@ export function ChoreChart({
 	members,
 	onChanged,
 	onDeleted,
+	emptyMessage = "Nothing on the chart. Add a chore to start.",
 	day,
 }: ChoreChartProps) {
 	const [message, setMessage] = useState("");
@@ -119,9 +121,7 @@ export function ChoreChart({
 		<section className="chart" aria-labelledby="chart-heading">
 			<h2 id="chart-heading">{day ? formatDay(day) : "Chores"}</h2>
 			<p role="status">{message}</p>
-			{chores.length === 0 && !day && (
-				<p>Nothing on the chart. Add a chore to start.</p>
-			)}
+			{chores.length === 0 && !day && <p>{emptyMessage}</p>}
 			{[...days].map(([dueOn, due]) => (
 				<section
 					key={dueOn}

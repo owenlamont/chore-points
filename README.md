@@ -83,6 +83,8 @@ curl http://localhost:8787/cdn-cgi/handler/scheduled
 
 The admin chore list and the member to-do list show earlier due dates first. Chores
 due on the same day are sorted by title, with numbers in numeric order.
+In the admin list, **Show chores for** filters by assignee. A shared chore appears
+for each of its assignees.
 
 **Calendar** shows a month or week of chores, members seeing only their own. Choose a
 day to list its chores below the grid, with the same actions as the list. Admins can

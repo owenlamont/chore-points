@@ -375,6 +375,10 @@ button:disabled {
 	max-width: 20rem;
 }
 
+.columns > .chips {
+	grid-column: 1 / -1;
+}
+
 .chips {
 	flex-wrap: wrap;
 	gap: 0.5rem;

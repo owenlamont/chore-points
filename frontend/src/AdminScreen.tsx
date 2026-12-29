@@ -35,6 +35,7 @@ export function AdminScreen() {
 	);
 
 	const [view, setView] = useState<ScreenView>("list");
+	const [listMemberId, setListMemberId] = useState<number | null>(null);
 
 	useEffect(() => {
 		let current = true;
@@ -75,13 +76,48 @@ export function AdminScreen() {
 		}));
 
 	const Chores = view === "calendar" ? AdminCalendar : ChoreChart;
+	const displayedChores =
+		view === "calendar"
+			? chores
+			: chores
+					.filter(
+						({ assignments }) =>
+							listMemberId === null ||
+							assignments.some(({ id }) => id === listMemberId),
+					)
+					.sort(compareListedChores);
 
 	return (
 		<div className="columns" data-view={view}>
 			<ScreenViewSwitch value={view} onChange={setView} />
+			{view === "list" && members.length > 0 && (
+				<fieldset className="chips">
+					<legend>Show chores for</legend>
+					<button
+						type="button"
+						aria-pressed={listMemberId === null}
+						onClick={() => setListMemberId(null)}
+					>
+						Everyone
+					</button>
+					{members.map(({ id, displayName }) => (
+						<button
+							key={id}
+							type="button"
+							aria-pressed={listMemberId === id}
+							onClick={() => setListMemberId(id)}
+						>
+							{displayName}
+						</button>
+					))}
+				</fieldset>
+			)}
 			<Chores
-				chores={view === "list" ? chores.toSorted(compareListedChores) : chores}
+				chores={displayedChores}
 				members={members}
+				emptyMessage={
+					listMemberId === null ? undefined : "No chores for this person."
+				}
 				onChanged={saveChore}
 				onDeleted={(ids) =>
 					update((latest) => ({
