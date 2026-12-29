@@ -1,7 +1,8 @@
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from itertools import islice
 import logging
-from typing import Final, Literal
+from typing import Annotated, Final, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
@@ -19,9 +20,14 @@ from chore_points.runtime import Env, RequestEnv
 _VERSIONS: Final = ("2025-11-25", "2025-06-18")
 _CAPABILITIES: Final[dict[str, JsonValue]] = {"tools": {}}
 _MAX_BODY_BYTES: Final = 32 * 1024
+_MAX_BATCH_ITEMS: Final = 50
+_MAX_SAFE_JS_INTEGER: Final = (1 << 53) - 1
 _LOGGER: Final = logging.getLogger(__name__)
 type RequestId = StrictInt | StrictStr
 type ToolResult = BaseModel | list[Member] | list[admin.AdminChore]
+type ChoreId = Annotated[
+    StrictInt, Field(ge=-_MAX_SAFE_JS_INTEGER, le=_MAX_SAFE_JS_INTEGER)
+]
 
 
 def _require_mcp_origin(request: Request) -> None:
@@ -60,11 +66,34 @@ class ListChores(APIModel):
 
 
 class UpdateChore(admin.ChoreEdit):
-    chore_id: StrictInt
+    chore_id: ChoreId
 
 
 class DeleteChore(admin.DeleteScope):
-    chore_id: StrictInt
+    chore_id: ChoreId
+
+
+class ChoreBatch[Item](APIModel):
+    items: Annotated[list[Item], Field(min_length=1, max_length=_MAX_BATCH_ITEMS)]
+
+
+class ReadChore(APIModel):
+    chore_id: ChoreId
+
+
+class BatchSuccess[Result](APIModel):
+    index: int
+    result: Result
+
+
+class BatchFailure(APIModel):
+    index: int
+    status: int
+    message: str
+
+
+class BatchResult[Result](APIModel):
+    items: list[BatchSuccess[Result] | BatchFailure]
 
 
 class ClaimDecision(APIModel):
@@ -121,6 +150,67 @@ async def _delete(arguments: DeleteChore, env: Env) -> admin.DeletedChores:
     return await admin.delete_chore(arguments.chore_id, env, arguments)
 
 
+async def _run_batch[Result](
+    operations: list[admin.ChoreOperation[Result]], env: Env
+) -> list[BatchSuccess[Result] | BatchFailure]:
+    statements = [
+        statement for operation in operations for statement in operation.statements
+    ]
+    results = iter(await env.DB.batch(statements))
+    items: list[BatchSuccess[Result] | BatchFailure] = []
+    for index, operation in enumerate(operations):
+        rows = list(islice(results, len(operation.statements)))
+        try:
+            result = operation.finish(rows)
+        except HTTPException as error:
+            items.append(
+                BatchFailure(
+                    index=index, status=error.status_code, message=str(error.detail)
+                )
+            )
+        else:
+            items.append(BatchSuccess[Result](index=index, result=result))
+    return items
+
+
+async def _bulk_read(
+    arguments: ChoreBatch[ReadChore], env: Env
+) -> BatchResult[admin.AdminChore]:
+    operations = [
+        admin.prepare_read_chore(item.chore_id, env.DB) for item in arguments.items
+    ]
+    return BatchResult[admin.AdminChore](items=await _run_batch(operations, env))
+
+
+async def _bulk_create(
+    arguments: ChoreBatch[admin.NewChore], env: Env
+) -> BatchResult[admin.AdminChore]:
+    operations = [admin.prepare_create_chore(item, env.DB) for item in arguments.items]
+    return BatchResult[admin.AdminChore](items=await _run_batch(operations, env))
+
+
+async def _bulk_update(
+    arguments: ChoreBatch[UpdateChore], env: Env
+) -> BatchResult[admin.AdminChore]:
+    operations = [
+        admin.prepare_edit_chore(chore_id=item.chore_id, edit=item, database=env.DB)
+        for item in arguments.items
+    ]
+    return BatchResult[admin.AdminChore](items=await _run_batch(operations, env))
+
+
+async def _bulk_delete(
+    arguments: ChoreBatch[DeleteChore], env: Env
+) -> BatchResult[admin.DeletedChores]:
+    operations = [
+        admin.prepare_delete_chore(
+            chore_id=item.chore_id, scope=item.scope, database=env.DB
+        )
+        for item in arguments.items
+    ]
+    return BatchResult[admin.DeletedChores](items=await _run_batch(operations, env))
+
+
 async def _approve(arguments: ClaimDecision, env: Env) -> admin.AdminChore:
     return await admin.decide_claim(
         arguments.chore_id, arguments.member_id, admin.Decision.APPROVE, env
@@ -171,6 +261,36 @@ _TOOLS: Final = {
         "stops the series and also deletes every later instance.",
         DeleteChore,
         _delete,
+    ),
+    "bulk_read_chores": _tool(
+        "bulk_read_chores",
+        "Read chores by ID. Returns results and item errors in input order.",
+        ChoreBatch[ReadChore],
+        _bulk_read,
+        read_only=True,
+        destructive=False,
+    ),
+    "bulk_create_chores": _tool(
+        "bulk_create_chores",
+        "Create one-off or recurring chores. "
+        "Returns results and item errors in input order.",
+        ChoreBatch[admin.NewChore],
+        _bulk_create,
+        destructive=False,
+    ),
+    "bulk_update_chores": _tool(
+        "bulk_update_chores",
+        "Edit chores using the same fields and scopes as update_chore. "
+        "Returns results and item errors in input order.",
+        ChoreBatch[UpdateChore],
+        _bulk_update,
+    ),
+    "bulk_delete_chores": _tool(
+        "bulk_delete_chores",
+        "Delete chores using the same scopes as delete_chore. "
+        "Returns results and item errors in input order.",
+        ChoreBatch[DeleteChore],
+        _bulk_delete,
     ),
     "approve_claim": _tool(
         "approve_claim",

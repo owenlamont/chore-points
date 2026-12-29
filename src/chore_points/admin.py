@@ -1,3 +1,5 @@
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
 from typing import Annotated, Final
@@ -17,7 +19,7 @@ from chore_points.chore_models import (
     ScheduledChore,
 )
 from chore_points.identity import CurrentUser, Role
-from chore_points.runtime import Database, RequestEnv, Row, Statement
+from chore_points.runtime import Database, QueryResult, RequestEnv, Row, Statement
 
 
 class Recurrence(APIModel):
@@ -111,6 +113,20 @@ class AdminScheduledChore(ScheduledChore):
 class AdminCalendar(APIModel):
     chores: list[AdminChore]
     scheduled: list[AdminScheduledChore]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ChoreOperation[Result]:
+    statements: list[Statement]
+    finish: Callable[[list[QueryResult]], Result]
+
+    async def run(self, database: Database) -> Result:
+        """Execute a single operation in its own transaction.
+
+        Returns:
+            The operation's decoded result.
+        """
+        return self.finish(await database.batch(self.statements))
 
 
 class Decision(StrEnum):
@@ -218,13 +234,20 @@ async def create_chore(chore: NewChore, env: RequestEnv) -> AdminChore:
 
     Returns:
         The first instance with its assignments.
+    """
+    return await prepare_create_chore(chore, env.DB).run(env.DB)
 
-    Raises:
-        HTTPException: 422 when an assignee is not a member.
+
+def prepare_create_chore(
+    chore: NewChore, database: Database
+) -> ChoreOperation[AdminChore]:
+    """Prepare the insert and read in the order required by SQLite row IDs.
+
+    Returns:
+        An operation that yields the first instance or refuses an invalid assignee.
     """
     ids = to_json(chore.assignee_ids).decode()
     values = (chore.title, chore.points, ids, chore.due_on.isoformat())
-    database = env.DB
     if chore.recurrence is None:
         writes = [
             database.prepare(chore_sql("create_chore")).bind(*values),
@@ -243,7 +266,11 @@ async def create_chore(chore: NewChore, env: RequestEnv) -> AdminChore:
     read = database.prepare(
         "SELECT * FROM admin_chore_details WHERE id = last_insert_rowid()"
     )
-    inserted, *_, found = await database.batch([*writes, read])
+    return ChoreOperation(statements=[*writes, read], finish=_created_chore)
+
+
+def _created_chore(results: list[QueryResult]) -> AdminChore:
+    inserted, *_, found = results
     if not inserted["results"]:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, _NOT_A_MEMBER)
     return AdminChore.model_validate(found["results"][0])
@@ -255,12 +282,21 @@ async def edit_chore(chore_id: int, edit: ChoreEdit, env: RequestEnv) -> AdminCh
 
     Returns:
         The updated chore and assignments.
+    """
+    return await prepare_edit_chore(chore_id=chore_id, edit=edit, database=env.DB).run(
+        env.DB
+    )
 
-    Raises:
-        HTTPException: 409 for a locked edit or 422 for an invalid scope or assignee.
+
+def prepare_edit_chore(
+    *, chore_id: int, edit: ChoreEdit, database: Database
+) -> ChoreOperation[AdminChore]:
+    """Prepare an edit whose eligibility is checked inside the transaction.
+
+    Returns:
+        An operation that yields the edited chore or reports why the edit was refused.
     """
     ids = to_json(edit.assignee_ids or []).decode()
-    database = env.DB
     future = edit.scope is ChoreScope.FUTURE
     values = (
         chore_id,
@@ -288,15 +324,20 @@ async def edit_chore(chore_id: int, edit: ChoreEdit, env: RequestEnv) -> AdminCh
                 database.prepare(chore_sql("replace_assignees")).bind(chore_id, ids),
             ]
         )
-    edited, *_, found = await database.batch(
-        [*writes, _admin_chore(database, chore_id)]
+    return ChoreOperation(
+        statements=[*writes, _admin_chore(database, chore_id)],
+        finish=lambda results: _edited_chore(results, edit),
     )
+
+
+def _edited_chore(results: list[QueryResult], edit: ChoreEdit) -> AdminChore:
+    edited, *_, found = results
     current = _known_chore(found["results"])
     if edited["results"]:
         return current
     _check_scope(current, edit.scope)
     if (
-        future
+        edit.scope is ChoreScope.FUTURE
         and edit.assignee_ids is not None
         and current.assignment_mode is AssignmentMode.ROTATE
     ):
@@ -336,9 +377,20 @@ async def delete_chore(
     Returns:
         The IDs of the deleted chores.
     """
-    scope = (options or DeleteScope()).scope
+    return await prepare_delete_chore(
+        chore_id=chore_id, scope=(options or DeleteScope()).scope, database=env.DB
+    ).run(env.DB)
+
+
+def prepare_delete_chore(
+    *, chore_id: int, scope: ChoreScope, database: Database
+) -> ChoreOperation[DeletedChores]:
+    """Prepare a soft deletion and capture the chore before it is hidden.
+
+    Returns:
+        An operation that yields the IDs hidden by the requested scope.
+    """
     future = scope is ChoreScope.FUTURE
-    database = env.DB
     statements = [_admin_chore(database, chore_id)]
     if future:
         statements.append(
@@ -350,7 +402,13 @@ async def delete_chore(
     statements.append(
         database.prepare(chore_sql("delete_chores")).bind(chore_id, int(future))
     )
-    found, *_, deleted = await database.batch(statements)
+    return ChoreOperation(
+        statements=statements, finish=lambda results: _deleted_chores(results, scope)
+    )
+
+
+def _deleted_chores(results: list[QueryResult], scope: ChoreScope) -> DeletedChores:
+    found, *_, deleted = results
     _check_scope(_known_chore(found["results"]), scope)
     return DeletedChores.model_validate(
         {"ids": [row["id"] for row in deleted["results"]]}
@@ -396,6 +454,18 @@ _DECISION_OUTCOMES: Final = {
 def _admin_chore(database: Database, chore_id: int) -> Statement:
     return database.prepare("SELECT * FROM admin_chore_details WHERE id = ?").bind(
         chore_id
+    )
+
+
+def prepare_read_chore(chore_id: int, database: Database) -> ChoreOperation[AdminChore]:
+    """Prepare a lookup that treats deleted chores as missing.
+
+    Returns:
+        An operation that yields the visible chore with its assignments.
+    """
+    return ChoreOperation(
+        statements=[_admin_chore(database, chore_id)],
+        finish=lambda results: _known_chore(results[0]["results"]),
     )
 
 

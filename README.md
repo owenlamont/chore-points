@@ -121,7 +121,20 @@ and so does losing the admin role.
 The page also accepts the Claude apps' callback address, so a custom connector with the
 same address should work, but nobody has tried one yet.
 
-After an interrupted create call, list chores before retrying to avoid a duplicate.
+### Bulk chore operations
+
+The MCP tools `bulk_create_chores`, `bulk_read_chores`, `bulk_update_chores`
+and `bulk_delete_chores` accept 1–50 entries in an `items` array, subject to the
+32 KiB MCP request limit. Each entry takes the same fields as its single-chore tool.
+For reads, each entry supplies a `choreId`.
+
+Results follow input order. Each entry has a zero-based `index` and either a
+`result` or a `status` and `message`. Invalid arguments reject the whole request
+before any writes. A valid entry that fails a chore rule returns an item error, and
+the other entries still run. Each batch uses one D1 transaction.
+
+Retry only the items that need another attempt. After an interrupted create call,
+list chores before retrying to avoid a duplicate.
 
 ## Deployed configuration
 
