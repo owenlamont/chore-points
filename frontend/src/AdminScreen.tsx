@@ -76,16 +76,6 @@ export function AdminScreen() {
 		}));
 
 	const Chores = view === "calendar" ? AdminCalendar : ChoreChart;
-	const displayedChores =
-		view === "calendar"
-			? chores
-			: chores
-					.filter(
-						({ assignments }) =>
-							listMemberId === null ||
-							assignments.some(({ id }) => id === listMemberId),
-					)
-					.sort(compareListedChores);
 
 	return (
 		<div className="columns" data-view={view}>
@@ -113,11 +103,9 @@ export function AdminScreen() {
 				</fieldset>
 			)}
 			<Chores
-				chores={displayedChores}
+				chores={view === "list" ? chores.toSorted(compareListedChores) : chores}
 				members={members}
-				emptyMessage={
-					listMemberId === null ? undefined : "No chores for this person."
-				}
+				visibleFor={view === "list" ? (listMemberId ?? undefined) : undefined}
 				onChanged={saveChore}
 				onDeleted={(ids) =>
 					update((latest) => ({

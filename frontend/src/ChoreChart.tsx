@@ -15,7 +15,7 @@ export type ChoreChartProps = {
 	members: Member[];
 	onChanged: (chore: AdminChore) => void;
 	onDeleted: (ids: number[]) => void;
-	emptyMessage?: string;
+	visibleFor?: number;
 	/** Heads the chart when every chore is due on this one day. */
 	day?: string;
 };
@@ -25,7 +25,7 @@ export function ChoreChart({
 	members,
 	onChanged,
 	onDeleted,
-	emptyMessage = "Nothing on the chart. Add a chore to start.",
+	visibleFor,
 	day,
 }: ChoreChartProps) {
 	const [message, setMessage] = useState("");
@@ -117,20 +117,33 @@ export function ChoreChart({
 	}
 
 	const days = Map.groupBy(chores, ({ dueOn }) => dueOn);
+	const isVisible = ({ assignments }: AdminChore) =>
+		visibleFor === undefined || assignments.some(({ id }) => id === visibleFor);
 	return (
 		<section className="chart" aria-labelledby="chart-heading">
 			<h2 id="chart-heading">{day ? formatDay(day) : "Chores"}</h2>
 			<p role="status">{message}</p>
-			{chores.length === 0 && !day && <p>{emptyMessage}</p>}
+			{!chores.some(isVisible) && !day && (
+				<p>
+					{visibleFor === undefined
+						? "Nothing on the chart. Add a chore to start."
+						: "No chores for this person."}
+				</p>
+			)}
 			{[...days].map(([dueOn, due]) => (
 				<section
 					key={dueOn}
+					hidden={!due.some(isVisible)}
 					aria-labelledby={day ? "chart-heading" : `due-${dueOn}`}
 				>
 					{!day && <h3 id={`due-${dueOn}`}>{formatDay(dueOn)}</h3>}
 					<ul>
 						{due.map((chore) => (
-							<li key={chore.id} className="admin-chore">
+							<li
+								key={chore.id}
+								className="admin-chore"
+								hidden={!isVisible(chore)}
+							>
 								<span className="sticker">
 									{chore.points}
 									<span className="visually-hidden"> points</span>

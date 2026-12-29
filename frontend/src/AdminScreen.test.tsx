@@ -76,10 +76,17 @@ test("filters the list by person and includes shared chores", async () => {
 		await screen.findByRole("group", { name: "Show chores for" }),
 	);
 	const chart = within(screen.getByRole("region", { name: "Chores" }));
+	const editBins = `Edit “${bins.title}”`;
+	const editSweep = `Edit “${sweep.title}”`;
 
+	fireEvent.click(chart.getByRole("button", { name: editBins }));
+	fireEvent.change(chart.getByRole("textbox", { name: "Title" }), {
+		target: { value: "Draft title" },
+	});
 	fireEvent.click(filter.getByRole("button", { name: "Alex" }));
-	expect(chart.queryByText(bins.title)).toBeNull();
-	expect(chart.getByText(sweep.title)).toBeTruthy();
+	expect(chart.queryByRole("button", { name: editBins })).toBeNull();
+	expect(chart.getByRole("button", { name: editSweep })).toBeTruthy();
+	expect(chart.queryByRole("textbox", { name: "Title" })).toBeNull();
 	expect(
 		filter.getByRole("button", { name: "Alex", pressed: true }),
 	).toBeTruthy();
@@ -88,8 +95,12 @@ test("filters the list by person and includes shared chores", async () => {
 	expect(chart.getByText("No chores for this person.")).toBeTruthy();
 
 	fireEvent.click(filter.getByRole("button", { name: "Everyone" }));
-	expect(chart.getByText(bins.title)).toBeTruthy();
-	expect(chart.getByText(sweep.title)).toBeTruthy();
+	expect(chart.getByRole("button", { name: editBins })).toBeTruthy();
+	expect(chart.getByRole("button", { name: editSweep })).toBeTruthy();
+	expect(chart.getByRole("textbox", { name: "Title" })).toHaveProperty(
+		"value",
+		"Draft title",
+	);
 });
 
 test("orders same-day chores by title after loading and renaming", async () => {
