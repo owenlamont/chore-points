@@ -321,6 +321,30 @@ def test_bulk_create_validates_every_item_before_writing(
     assert result(tool(anonymous, bearer, "list_chores")) == []
 
 
+@pytest.mark.parametrize(
+    ("name", "fields"),
+    [
+        pytest.param("bulk_read_chores", {}, id="read"),
+        pytest.param("bulk_update_chores", {"points": 6}, id="update"),
+        pytest.param("bulk_delete_chores", {}, id="delete"),
+    ],
+)
+def test_bulk_rejects_an_id_d1_cannot_bind(anonymous, bearer, new_chore, name, fields):
+    chore = result(tool(anonymous, bearer, "create_chore", new_chore))
+    request = {
+        "items": [
+            fields | {"choreId": chore["id"]},
+            fields | {"choreId": 9_007_199_254_740_993},
+        ]
+    }
+
+    response = tool(anonymous, bearer, name, request).json()["result"]
+
+    assert response["isError"] is True
+    assert "Invalid arguments" in response["content"][0]["text"]
+    assert result(tool(anonymous, bearer, "list_chores")) == [chore]
+
+
 def test_tools_share_chore_creation_editing_and_settlement(
     anonymous, bearer, sign_in, member
 ):

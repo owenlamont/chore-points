@@ -21,9 +21,13 @@ _VERSIONS: Final = ("2025-11-25", "2025-06-18")
 _CAPABILITIES: Final[dict[str, JsonValue]] = {"tools": {}}
 _MAX_BODY_BYTES: Final = 32 * 1024
 _MAX_BATCH_ITEMS: Final = 50
+_MAX_SAFE_JS_INTEGER: Final = (1 << 53) - 1
 _LOGGER: Final = logging.getLogger(__name__)
 type RequestId = StrictInt | StrictStr
 type ToolResult = BaseModel | list[Member] | list[admin.AdminChore]
+type ChoreId = Annotated[
+    StrictInt, Field(ge=-_MAX_SAFE_JS_INTEGER, le=_MAX_SAFE_JS_INTEGER)
+]
 
 
 def _require_mcp_origin(request: Request) -> None:
@@ -62,11 +66,11 @@ class ListChores(APIModel):
 
 
 class UpdateChore(admin.ChoreEdit):
-    chore_id: StrictInt
+    chore_id: ChoreId
 
 
 class DeleteChore(admin.DeleteScope):
-    chore_id: StrictInt
+    chore_id: ChoreId
 
 
 class ChoreBatch[Item](APIModel):
@@ -74,7 +78,7 @@ class ChoreBatch[Item](APIModel):
 
 
 class ReadChore(APIModel):
-    chore_id: StrictInt
+    chore_id: ChoreId
 
 
 class BatchSuccess[Result](APIModel):
