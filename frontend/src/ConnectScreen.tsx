@@ -27,15 +27,14 @@ export function ConnectScreen() {
 		};
 	}, []);
 
-	async function allow() {
+	function allow() {
 		setStep("sending");
-		try {
-			const { redirectUrl } = await approveAgent(readRequest());
-			setStep("done");
-			window.location.assign(redirectUrl);
-		} catch {
-			setStep("failed");
-		}
+		approveAgent(readRequest())
+			.then(({ redirectUrl }) => {
+				setStep("done");
+				window.location.assign(redirectUrl);
+			})
+			.catch(() => setStep("failed"));
 	}
 
 	if (refused) {
@@ -76,11 +75,7 @@ export function ConnectScreen() {
 				<p role="alert">Couldn't connect the agent. Try again.</p>
 			)}
 			<div className="actions">
-				<button
-					type="button"
-					disabled={step === "sending"}
-					onClick={() => void allow()}
-				>
+				<button type="button" disabled={step === "sending"} onClick={allow}>
 					Allow
 				</button>
 				<button

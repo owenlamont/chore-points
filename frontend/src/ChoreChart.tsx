@@ -83,25 +83,22 @@ export function ChoreChart({
 		);
 	}
 
-	async function remove(
-		event: SubmitEvent<HTMLFormElement>,
-		chore: AdminChore,
-	) {
+	function remove(event: SubmitEvent<HTMLFormElement>, chore: AdminChore) {
 		event.preventDefault();
 		const scope = readChoreScope(new FormData(event.currentTarget));
 		setSaving(true);
-		try {
-			const { ids } = await deleteChore(chore.id, scope);
-			onDeleted(ids);
-			setDeleting(null);
-			setMessage(`Deleted “${chore.title}”.`);
-		} catch {
-			setMessage(
-				`Couldn't delete “${chore.title}”. Reload to see its latest state.`,
-			);
-		} finally {
-			setSaving(false);
-		}
+		deleteChore(chore.id, scope)
+			.then(({ ids }) => {
+				onDeleted(ids);
+				setDeleting(null);
+				setMessage(`Deleted “${chore.title}”.`);
+			})
+			.catch(() =>
+				setMessage(
+					`Couldn't delete “${chore.title}”. Reload to see its latest state.`,
+				),
+			)
+			.finally(() => setSaving(false));
 	}
 
 	function decide(
@@ -276,7 +273,7 @@ export function ChoreChart({
 										Delete
 									</button>
 									{deleting === chore.id && (
-										<form onSubmit={(event) => void remove(event, chore)}>
+										<form onSubmit={(event) => remove(event, chore)}>
 											<p>Delete “{chore.title}”? Earned points are kept.</p>
 											{chore.assignments.some(
 												({ status }) => status === "submitted",
