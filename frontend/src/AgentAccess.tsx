@@ -22,26 +22,20 @@ export function AgentAccess() {
 	}, []);
 
 	async function copy() {
-		try {
-			await navigator.clipboard.writeText(address);
-			setMessage("Address copied.");
-		} catch {
-			setMessage("Couldn't copy the address. Select and copy it manually.");
-		}
+		await navigator.clipboard.writeText(address);
+		setMessage("Address copied.");
 	}
 
-	async function disconnect(agent: Agent) {
+	function disconnect(agent: Agent) {
 		if (!window.confirm(`Disconnect “${agent.name}”?`)) return;
 		setBusy(true);
 		setMessage("");
-		try {
-			await disconnectAgent(agent.id);
-			setAgents((previous) => previous.filter(({ id }) => id !== agent.id));
-		} catch {
-			setMessage("Couldn't disconnect the agent.");
-		} finally {
-			setBusy(false);
-		}
+		disconnectAgent(agent.id)
+			.then(() => {
+				setAgents((previous) => previous.filter(({ id }) => id !== agent.id));
+			})
+			.catch(() => setMessage("Couldn't disconnect the agent."))
+			.finally(() => setBusy(false));
 	}
 
 	return (
@@ -55,7 +49,17 @@ export function AgentAccess() {
 				MCP address
 				<input readOnly value={address} />
 			</label>
-			<button type="button" className="secondary" onClick={() => void copy()}>
+			<button
+				type="button"
+				className="secondary"
+				onClick={() => {
+					copy().catch(() =>
+						setMessage(
+							"Couldn't copy the address. Select and copy it manually.",
+						),
+					);
+				}}
+			>
 				Copy address
 			</button>
 			<p role="status">{message}</p>
@@ -72,7 +76,7 @@ export function AgentAccess() {
 								className="secondary"
 								aria-label={`Disconnect ${agent.name}`}
 								disabled={busy}
-								onClick={() => void disconnect(agent)}
+								onClick={() => disconnect(agent)}
 							>
 								Disconnect
 							</button>
